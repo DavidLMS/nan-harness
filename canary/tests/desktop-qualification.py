@@ -1524,6 +1524,38 @@ class QualificationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     q.semantic_observations(facts, args.app)
 
+    def test_foreground_setup_failure_publishes_only_its_closed_stage_and_code(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root).resolve()
+            args = argparse.Namespace(directory=directory, app='claude-desktop',
+                                      platform='windows', source_sha='a' * 40)
+            output = directory / 'qualification.json'
+            output.write_text(json.dumps(q.envelope(args.app, args.platform, 'x86_64', args.source_sha)))
+            error = RuntimeError('PRIVATE foreground detail')
+            error.nanh_foreground_stage = 'prepare'
+            error.nanh_foreground_winerror = 5
+            with patch.dict(runner.os.environ, {'GITHUB_ACTIONS': 'true',
+                                                'RUNNER_ENVIRONMENT': 'github-hosted'}, clear=True):
+                runner.publish_runner_failure(args, 'execution-failed', phase='foreground-setup', error=error)
+            fact = json.loads(output.read_text())['semanticObservations'][0]
+            self.assertEqual((fact['foregroundStage'], fact['foregroundWinError']), ('prepare', 5))
+            self.assertNotIn('PRIVATE', output.read_text())
+            facts = directory / 'facts'
+            facts.mkdir()
+            path = facts / 'runner.json'
+            path.write_text(json.dumps(fact))
+            self.assertEqual(q.semantic_observations(facts, args.app), [fact])
+            invalid = [
+                {**fact, 'foregroundStage': 'running'}, {**fact, 'foregroundStage': 'PRIVATE'},
+                {**fact, 'foregroundWinError': 65536}, {**fact, 'foregroundWinError': True},
+                {**fact, 'phase': 'checker-execution'},
+                {key: value for key, value in fact.items() if key != 'foregroundWinError'},
+            ]
+            for value in invalid:
+                path.write_text(json.dumps(value))
+                with self.assertRaises(ValueError):
+                    q.semantic_observations(facts, args.app)
+
     def test_runner_phase_context_preserves_innermost_phase(self):
         error = PermissionError(5, 'PRIVATE_PATH')
 

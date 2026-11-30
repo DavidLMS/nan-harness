@@ -13,6 +13,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   re-renders before its provider-skip click, instead of blocking the probe.
   No input is dispatched until fresh cover and choice handles pass their checks.
 
+- Report the failing Windows foreground-setup stage and its numeric Windows
+  error when a Claude Desktop qualification session cannot prepare focus.
+
 ## [0.1.35] - 2026-11-28
 
 ### Fixed

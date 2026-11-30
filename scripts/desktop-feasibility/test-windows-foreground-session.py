@@ -99,6 +99,21 @@ class ForegroundSessionTests(unittest.TestCase):
                         self.fail('must not execute')
                 native.assert_not_called()
 
+    def test_failure_records_the_first_failing_stage(self):
+        api = FakeTimeout()
+        original_set = api.set
+
+        def refuse_prepare(value):
+            if value == 0:
+                raise RuntimeError('synthetic prepare failure')
+            original_set(value)
+        api.set = refuse_prepare
+        with tempfile.TemporaryDirectory() as tmp, patch.object(session, 'ForegroundTimeout', return_value=api):
+            with self.assertRaises(RuntimeError) as caught:
+                with session.prepare(tmp):
+                    self.fail('session must not run')
+        self.assertEqual(caught.exception.nanh_foreground_stage, 'prepare')
+
 
 if __name__ == '__main__':
     unittest.main()

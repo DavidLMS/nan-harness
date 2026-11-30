@@ -29,6 +29,7 @@ BACKENDS[('chatgpt-desktop', 'windows', 'x86_64')] = 'renderer-dom'
 BACKENDS[('chatgpt-desktop', 'linux', 'x86_64')] = 'renderer-dom'
 BACKENDS[('chatgpt-desktop', 'macos', 'aarch64')] = 'renderer-dom'
 RUNNER_FAILURES = set('windows-ownership-helper-missing windows-ownership-helper-invalid prepared-identity-mismatch prepared-app-unavailable prepared-executable-missing prepared-executable-changed host-platform-mismatch backend-unavailable frozen-app-unavailable report-absent claude-windows-executable-invalid claude-windows-bootstrap-invalid claude-windows-bootstrap-mismatch claude-windows-release-mismatch claude-windows-policy-invalid codex-project-release-mismatch claude-persist-policy-invalid claude-persist-source-mismatch invalid-preflight execution-failed'.split())
+FOREGROUND_FAILURE_STAGES = frozenset({'read', 'prepare', 'verify', 'restore'})
 RUNNER_PHASES = frozenset('main preparation-directory foreground-setup checker-execution report-validation history-directory run reduce-report write-attempt archive-directory archive-report archive-facts retry-delay'.split())
 RUNNER_ERROR_TYPES = frozenset('os-error runtime-error subprocess-error value-error unknown'.split())
 PREPARATION_FAILURES = set('receipt-shape unclassified installation-unavailable installation-unreadable installation-ambiguous installation-failed unsupported-version version-unknown'.split())
@@ -3136,7 +3137,9 @@ def semantic_observations(directory, app, platform=None):
         elif mechanism == 'qualification-runner-failure':
             fields = {'schemaVersion', 'mechanism', 'diagnosticsOnly', 'errorCategory'}
             runner_context = {'phase', 'errorType', 'errno'}
-            if (set(value) - ({'preparationReason'} | runner_context) != fields or value['diagnosticsOnly'] is not True
+            foreground_context = {'foregroundStage', 'foregroundWinError'}
+            if (set(value) - ({'preparationReason'} | runner_context | foreground_context) != fields
+                    or value['diagnosticsOnly'] is not True
                     or type(value['errorCategory']) is not str or value['errorCategory'] not in RUNNER_FAILURES):
                 raise ValueError('invalid qualification runner failure')
             if 'preparationReason' in value:
@@ -3155,6 +3158,14 @@ def semantic_observations(directory, app, platform=None):
                             and (type(value['errno']) is not int or not 0 < value['errno'] < 256))):
                     raise ValueError('invalid qualification runner context')
                 record.update(phase=value['phase'], errorType=value['errorType'], errno=value['errno'])
+            if foreground_context & set(value):
+                winerror = value.get('foregroundWinError')
+                if (foreground_context - set(value) or value.get('phase') != 'foreground-setup'
+                        or type(value['foregroundStage']) is not str
+                        or value['foregroundStage'] not in FOREGROUND_FAILURE_STAGES
+                        or (winerror is not None and (type(winerror) is not int or not 0 <= winerror <= 65535))):
+                    raise ValueError('invalid Windows foreground setup context')
+                record.update(foregroundStage=value['foregroundStage'], foregroundWinError=winerror)
             record.update(diagnosticsOnly=True, errorCategory=value['errorCategory'])
         elif mechanism == 'qualification-reduction-failure':
             fields = set('schemaVersion mechanism diagnosticsOnly category reportPresent observationCount metadataCount countsCapped'.split())

@@ -9,6 +9,13 @@ import sys
 from cell import write_json
 
 
+def _api_failure(message):
+    # The Windows error code is a closed numeric fact; it never carries text.
+    error = RuntimeError(message)
+    error.nanh_foreground_winerror = ctypes.get_last_error()
+    return error
+
+
 class ForegroundTimeout:
     def __init__(self):
         self.spi = ctypes.WinDLL('user32', use_last_error=True).SystemParametersInfoW
@@ -18,14 +25,14 @@ class ForegroundTimeout:
     def read(self):
         value = wintypes.DWORD()
         if not self.spi(0x2000, 0, ctypes.byref(value), 0):
-            raise RuntimeError('foreground timeout query failed')
+            raise _api_failure('foreground timeout query failed')
         return value.value
 
     def set(self, value):
         # pvParam is the timeout itself for SET, not a pointer to a DWORD.
         # Flags zero neither persists the value nor broadcasts a setting change.
         if not self.spi(0x2001, 0, ctypes.c_void_p(value), 0):
-            raise RuntimeError('foreground timeout update failed')
+            raise _api_failure('foreground timeout update failed')
 
 
 @contextmanager
@@ -55,8 +62,9 @@ def prepare(facts):
             raise RuntimeError('foreground timeout preparation unverified')
         receipt.update(prepared=True, stage='running')
         yield
-    except (OSError, RuntimeError, ValueError):
+    except (OSError, RuntimeError, ValueError) as error:
         receipt['failureStage'] = receipt['stage']
+        _attach_stage(error, receipt['stage'])
         raise
     finally:
         try:
@@ -69,9 +77,19 @@ def prepare(facts):
                 receipt['restored'] = True
                 if receipt['prepared']:
                     receipt['stage'] = 'completed'
-        except (OSError, RuntimeError, ValueError):
+        except (OSError, RuntimeError, ValueError) as error:
             if receipt['failureStage'] is None:
                 receipt['failureStage'] = 'restore'
+            _attach_stage(error, 'restore')
             raise
         finally:
             write_json(Path(facts) / 'windows-foreground-session.json', receipt)
+
+
+def _attach_stage(error, stage):
+    # Preserve the first failing stage; restoration reports its own error.
+    if getattr(error, 'nanh_foreground_stage', None) is None:
+        try:
+            error.nanh_foreground_stage = stage
+        except AttributeError:
+            pass

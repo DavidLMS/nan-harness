@@ -19,7 +19,7 @@ from desktop_diagnostics import Capture
 from zed_retry_trace import Capture as ZedRetryTrace
 from windows_foreground_session import prepare as prepare_windows_foreground
 from codex_release import CODEX_PROJECT_RELEASES, CODEX_PROJECT_VERSIONS
-from desktop_qualification import (APPS, PREPARATION_FAILURES, RUNNER_PHASES, bounded_json, cell,
+from desktop_qualification import (APPS, FOREGROUND_FAILURE_STAGES, PREPARATION_FAILURES, RUNNER_PHASES, bounded_json, cell,
                                    digest, envelope, reduce_report)
 from desktop_suite import read_frozen_manifest
 
@@ -654,6 +654,11 @@ def publish_runner_failure(args, category, preparation_reason=None, *, phase=Non
             if phase not in RUNNER_PHASES or error is None:
                 return
             fact.update(phase=phase, errorType=closed_exception_type(error), errno=closed_errno(error))
+            stage = getattr(error, 'nanh_foreground_stage', None)
+            if phase == 'foreground-setup' and stage in FOREGROUND_FAILURE_STAGES:
+                winerror = getattr(error, 'nanh_foreground_winerror', None)
+                fact.update(foregroundStage=stage, foregroundWinError=(
+                    winerror if type(winerror) is int and 0 <= winerror <= 65535 else None))
         pending['semanticObservations'] = [fact]
         write_json(output, pending)
     except (OSError, ValueError, TypeError, RuntimeError):
