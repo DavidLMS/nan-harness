@@ -220,11 +220,21 @@ exports.run = async function run(page, session, ownedEndpoint, deadline, expecte
     async function click(locator,action,additionalProof=async()=>true,beforeDispatch=()=>{}) {
       const observation={action,sampleStatus:'guard-rejected',blocker:'unmeasured'};
       facts.actionObservation=observation;
+      // The first-run picker re-renders its cover and choice as the catalog
+      // arrives. Before any input, that is a restart of the onboarding proof
+      // while the original document and composer remain owned.
+      const onboardingRerendered=async()=>action==='onboarding' && guard()
+          && await roots.count()===1 && await editor.count()===1
+          && await roots.evaluate((element,held)=>element===held,originalRoot)
+          && await editor.evaluate((element,held)=>element===held,original);
       await frame();
       if (!guard() || await roots.count()!==1 || await editor.count()!==1
           || !await editor.evaluate((element,held)=>element===held,original)
-          || await page.locator('[role="dialog"]:visible, [role="alertdialog"]:visible').count()!==0
-          || await locator.count()!==1 || !await locator.isEnabled()) throw new Error('control');
+          || await page.locator('[role="dialog"]:visible, [role="alertdialog"]:visible').count()!==0) throw new Error('control');
+      if (await locator.count()!==1 || !await locator.isEnabled()) {
+        if (await onboardingRerendered()) return false;
+        throw new Error('control');
+      }
       let handle=await locator.elementHandle();
       const inspect=async()=>{
         if (!guard() || !await additionalProof()) {
@@ -277,6 +287,7 @@ exports.run = async function run(page, session, ownedEndpoint, deadline, expecte
           // No input has been dispatched: settle that cover before trying again.
           if (action==='menu' && observation.sampleStatus==='no-owned-point'
               && observation.blocker==='onboarding') return false;
+          if (observation.sampleStatus==='guard-rejected' && await onboardingRerendered()) return false;
           throw new Error('actionability');
         }
         stableSamples=JSON.stringify(previous)===JSON.stringify(current)?stableSamples+1:1;
@@ -418,6 +429,15 @@ exports.run = async function run(page, session, ownedEndpoint, deadline, expecte
             // Frozen ChooseLaterLink only dismisses first-run provider selection.
             // It does not connect an account or change the managed provider.
             const dispatched=await click(choice,'onboarding',coverProof);
+            if (!dispatched && await cover.count()!==0) {
+              // No input occurred and the cover remains: prove it afresh from
+              // the pill sample, sharing the bounded reacquisition budget.
+              const acquisitions=facts.onboardingReacquisitions||0;
+              if (acquisitions>=3 || !guard()) throw new Error('onboarding');
+              facts.onboardingReacquisitions=acquisitions+1;
+              await delay(Math.min(100,Math.max(0,deadline-Date.now())));
+              continue;
+            }
             while (guard() && Date.now()<settleDeadline && await cover.count()!==0) await delay(20);
             if (!guard() || await cover.count()!==0 || await roots.count()!==1 || await editor.count()!==1
                 || !await roots.evaluate((element,held)=>element===held,originalRoot)

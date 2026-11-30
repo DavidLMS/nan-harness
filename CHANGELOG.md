@@ -7,6 +7,12 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Restart Hermes Desktop's Windows onboarding proof when the first-run cover
+  re-renders before its provider-skip click, instead of blocking the probe.
+  No input is dispatched until fresh cover and choice handles pass their checks.
+
 ## [0.1.35] - 2026-11-28
 
 ### Fixed

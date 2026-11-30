@@ -882,7 +882,11 @@ its asynchronously loaded provider list, replacing the same ChooseLaterLink.
 The readiness controller may reacquire that exact role/name up to three times
 within the original deadline, only while the original document, cover, root and
 editor remain owned. Each new handle must pass fresh stable-hit samples before
-one click. Persistent replacement, missing ownership proof and failed cleanup
+one click. If the cover itself re-renders, or the choice is briefly absent or
+disabled before input, the controller restarts the whole onboarding proof from
+the composer sample with fresh cover and choice handles. That restart shares
+the same three-reacquisition budget and requires the original document, root
+and editor. Persistent replacement, missing ownership proof and failed cleanup
 remain terminal; the replacement observation cannot admit multiple unrelated
 blocked probes. A menu click with an uncertain effect is never dispatched again.
 

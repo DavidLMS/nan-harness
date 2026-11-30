@@ -5,7 +5,7 @@ async function trial(scenario) {
  const menuFailure=scenario.startsWith('menu-failure-');
  const deadline=menuFailure||scenario==='frame-request-error'?120000:3000;
  let clock=0,opened=false,owner=true,refreshClicks=0,pillClicks=0,escapes=0,skipClicks=0,rowReads=0;
- let clickCalls=0,snapshotCalls=0,choiceAcquisitions=0;
+ let clickCalls=0,snapshotCalls=0,choiceAcquisitions=0,coverProofs=0,choiceEnabledReads=0;
  let coverReads=0, actionSamples=0, frameReads=0, pillSamples=0, coverDismissed=false;
  let onboardingPresent=scenario.startsWith('onboarding-') && !scenario.startsWith('onboarding-late-');
  let pageReplacedByOwner=false,choiceReplaced=false;
@@ -92,10 +92,12 @@ async function trial(scenario) {
  }};
  const choice={count:async()=>(scenario.startsWith('onboarding-auto-dismiss')||scenario.startsWith('onboarding-dismiss-before-click'))&&!onboardingPresent?0:scenario==='onboarding-missing-choice'?0:scenario==='onboarding-duplicate-choice'?2:1,
    isVisible:async()=>scenario!=='onboarding-pending-visible' || clock>=300,
-   isEnabled:async()=>scenario!=='onboarding-disabled' && (scenario!=='onboarding-pending-enabled' || clock>=300),elementHandle:async()=>{choiceAcquisitions++;return choiceHandle;},evaluate:async()=>{if(scenario==='onboarding-choice-replaced-once'&&choiceReplaced)return true;if(scenario.startsWith('onboarding-choice-replaced')){choiceReplaced=true;if(scenario.endsWith('owner-loss'))owner=false;return false;}if(scenario.startsWith('onboarding-dismiss-before-click')){onboardingPresent=false;return false;}return true;}};
+   isEnabled:async()=>scenario!=='onboarding-disabled' && (scenario!=='onboarding-pending-enabled' || clock>=300)
+     && !(scenario==='onboarding-choice-disabled-once' && ++choiceEnabledReads===3),elementHandle:async()=>{choiceAcquisitions++;return choiceHandle;},evaluate:async()=>{if(scenario==='onboarding-choice-replaced-once'&&choiceReplaced)return true;if(scenario.startsWith('onboarding-choice-replaced')){choiceReplaced=true;if(scenario.endsWith('owner-loss'))owner=false;return false;}if(scenario.startsWith('onboarding-dismiss-before-click')){onboardingPresent=false;return false;}return true;}};
  const cover={count:async()=>{if(scenario==='onboarding-cover-pending'&&++coverReads<3)return 0;if(scenario.startsWith('onboarding-auto-dismiss') && !coverDismissed){onboardingPresent=false;coverDismissed=true;}return onboardingPresent?(scenario==='onboarding-duplicate-cover'?2:1):0;},
    isVisible:async()=>onboardingPresent,getByRole:()=>choice,elementHandle:async()=>heldCover,
-   evaluate:async()=>scenario!=='onboarding-replaced' && !(choiceReplaced&&scenario.endsWith('cover-loss'))};
+   evaluate:async()=>scenario!=='onboarding-replaced' && !(choiceReplaced&&scenario.endsWith('cover-loss'))
+     && !(scenario==='onboarding-cover-replaced-once' && ++coverProofs===1)};
  const editor={count:async()=>1,elementHandle:async()=>editorHandle,evaluate:async()=>!(choiceReplaced&&scenario.endsWith('editor-loss')) && !(['onboarding-auto-dismiss-remount','onboarding-dismiss-before-click-remount'].includes(scenario)&&!onboardingPresent) && scenario!=='composer-changed' && !(scenario==='composer-remount' && clock>=100)};
  const row={...control,filter(){return this;},isVisible:async()=>true,
    evaluate:async()=>scenario!=='wrong-row-label',
@@ -364,6 +366,14 @@ for(const element of [modelElement([text('Qwen3.6 27B'),meta]),modelElement([tex
      assert.equal(result.facts.onboardingCustodyVerified,undefined,suffix);
    }
  }
+ for(const scenario of ['onboarding-cover-replaced-once','onboarding-choice-disabled-once']) {
+   const result=await trial(scenario);
+   assert.equal(result.facts.stage,'ready',scenario);
+   assert.equal(result.facts.onboardingReacquisitions,1,scenario);
+   assert.equal(result.skipClicks,1);assert.equal(result.pillClicks,1);assert.equal(result.refreshClicks,1);
+ }
+ const rerendering=await trial('onboarding-replaced');
+ assert.equal(rerendering.facts.onboardingReacquisitions,3);assert.equal(rerendering.skipClicks,0);
  const disappeared=await trial('onboarding-dismiss-before-click');
  assert.equal(disappeared.facts.stage,'ready');assert.equal(disappeared.skipClicks,0);
  assert.equal(disappeared.facts.onboardingSkipped,false);
