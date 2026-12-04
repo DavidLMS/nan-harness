@@ -53,7 +53,7 @@ use std::fs;
 #[cfg(test)]
 use std::path::{Path, PathBuf};
 
-const DEFAULT_MODEL_ID: &str = "qwen3.6";
+const DEFAULT_MODEL_ID: &str = nan_harness_core::DEFAULT_CODING_MODEL_ID;
 
 pub(crate) async fn run(
     arguments: &PenDesktopArgs,

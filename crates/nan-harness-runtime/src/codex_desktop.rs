@@ -12,7 +12,7 @@ use std::time::Duration;
 use thiserror::Error;
 use tokio::net::TcpListener;
 
-const DEFAULT_MODEL_ID: &str = "qwen3.6";
+const DEFAULT_MODEL_ID: &str = nan_harness_core::DEFAULT_CODING_MODEL_ID;
 const DESKTOP_AUXILIARY_ALIAS: &str = "gpt-5.6-luna";
 
 #[derive(Debug, Error)]

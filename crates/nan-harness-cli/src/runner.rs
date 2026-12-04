@@ -31,7 +31,7 @@ use nan_harness_runtime::{
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-const DEFAULT_MODEL_ID: &str = "qwen3.6";
+const DEFAULT_MODEL_ID: &str = nan_harness_core::DEFAULT_CODING_MODEL_ID;
 
 mod arguments;
 mod discovery;

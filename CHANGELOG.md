@@ -7,6 +7,18 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Use `qwen4-35b-a3b` when no model is selected or remembered. Explicit and
+  remembered selections are unchanged; `--model qwen3.6` keeps the old default.
+- Run Claude Code's native Auto mode on `qwen4-35b-a3b` instead of `qwen3.6`.
+
+### Fixed
+
+- Recognize the larger Auto mode classifier token budgets of current Claude Code
+  versions, so its safety checks run without reasoning and return a readable
+  decision.
+
 ## [0.1.37] - 2026-12-04
 
 ### Added

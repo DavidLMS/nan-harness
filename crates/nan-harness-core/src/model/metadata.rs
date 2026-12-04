@@ -2,7 +2,9 @@ use super::reasoning::{ReasoningEffort, ReasoningPolicy, SupportedReasoningEffor
 
 pub const CLAUDE_GATEWAY_MODEL_PREFIX: &str = "anthropic/nan/";
 pub const CLAUDE_AUTO_MODE_COMPATIBILITY_ALIAS: &str = "opus";
-pub const CLAUDE_AUTO_MODE_PROVIDER_MODEL_ID: &str = "qwen3.6";
+pub const CLAUDE_AUTO_MODE_PROVIDER_MODEL_ID: &str = "qwen4-35b-a3b";
+/// Model used when neither the user nor a saved selection names one.
+pub const DEFAULT_CODING_MODEL_ID: &str = "qwen4-35b-a3b";
 pub const GENERIC_CODING_MODEL_DESCRIPTION: &str = "NaN text model · capabilities not yet profiled";
 pub const GENERIC_CODING_MODEL_CONTEXT_WINDOW: u64 = 262_144;
 pub const GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS: u64 = 32_768;

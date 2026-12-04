@@ -146,11 +146,12 @@ fn claude_curated_picker_prioritizes_glm_over_gemma() {
 #[test]
 fn claude_gateway_mode_preserves_qwen_auto_alias() {
     let mut models = known_models();
+    models.push(coding_model_profile("qwen4-35b-a3b").expect("known coding model"));
     models.push(model("future-model"));
     let rendered = render_model_catalogs(
         &claude_settings_template_for("opus"),
         "https://nan.invalid/v1",
-        "qwen3.6",
+        "qwen4-35b-a3b",
         Some(&models),
     )
     .expect("Claude settings should render");
@@ -164,11 +165,11 @@ fn claude_gateway_mode_preserves_qwen_auto_alias() {
     assert_eq!(environment["ANTHROPIC_MODEL"], "opus");
     assert_eq!(
         environment["ANTHROPIC_DEFAULT_OPUS_MODEL"],
-        "anthropic/nan/qwen3.6"
+        "anthropic/nan/qwen4-35b-a3b"
     );
     assert_eq!(
         environment["ANTHROPIC_DEFAULT_OPUS_MODEL_NAME"],
-        "NaN · Qwen 3.6"
+        "NaN · Qwen4 35B A3B"
     );
     for absent in [
         "ANTHROPIC_DEFAULT_SONNET_MODEL",
@@ -186,7 +187,7 @@ fn claude_gateway_mode_preserves_qwen_auto_alias() {
 #[test]
 fn claude_model_picker_exposes_standard_and_eligible_1m_variants() {
     let models = [
-        coding_model_profile("qwen3.6").expect("known coding model"),
+        coding_model_profile("qwen4-35b-a3b").expect("known coding model"),
         coding_model_profile("deepseek-v4-flash").expect("known coding model"),
         coding_model_profile("glm5.2").expect("known coding model"),
         model("future-model"),
@@ -208,7 +209,7 @@ fn claude_model_picker_exposes_standard_and_eligible_1m_variants() {
         serde_json::json!([
             {
                 "model": "opus",
-                "label": "NaN · Qwen 3.6",
+                "label": "NaN · Qwen4 35B A3B",
                 "description": "Standard context · 256K"
             },
             {
@@ -236,7 +237,7 @@ fn claude_model_picker_exposes_standard_and_eligible_1m_variants() {
     let environment = settings["env"].as_object().expect("environment object");
     assert_eq!(
         environment["ANTHROPIC_DEFAULT_OPUS_MODEL"],
-        "anthropic/nan/qwen3.6"
+        "anthropic/nan/qwen4-35b-a3b"
     );
     assert!(!environment.contains_key("ANTHROPIC_DEFAULT_SONNET_MODEL"));
     assert!(!rendered.contains(CLAUDE_MODEL_PICKER_PLACEHOLDER));
@@ -246,7 +247,7 @@ fn claude_model_picker_exposes_standard_and_eligible_1m_variants() {
 #[test]
 fn new_nan_models_keep_claude_in_gateway_discovery_mode() {
     let models = [
-        coding_model_profile("qwen3.6").expect("known coding model"),
+        coding_model_profile("qwen4-35b-a3b").expect("known coding model"),
         coding_model_profile("qwen3.8-flash").expect("known coding model"),
         coding_model_profile("glm5.3-flash").expect("known coding model"),
         coding_model_profile("glm5.3").expect("known coding model"),
@@ -254,7 +255,7 @@ fn new_nan_models_keep_claude_in_gateway_discovery_mode() {
     let rendered = render_model_catalogs(
         &claude_settings_template(),
         "https://nan.invalid/v1",
-        "qwen3.6",
+        "qwen4-35b-a3b",
         Some(&models),
     )
     .expect("Claude settings should render");
@@ -264,7 +265,7 @@ fn new_nan_models_keep_claude_in_gateway_discovery_mode() {
 
     assert_eq!(
         environment["ANTHROPIC_DEFAULT_OPUS_MODEL"],
-        "anthropic/nan/qwen3.6"
+        "anthropic/nan/qwen4-35b-a3b"
     );
     for absent in [
         "ANTHROPIC_DEFAULT_SONNET_MODEL",

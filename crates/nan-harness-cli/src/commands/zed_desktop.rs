@@ -28,7 +28,7 @@ use tokio::net::TcpListener;
 use paths::ZedPaths;
 use process::SystemZedProcess;
 
-const DEFAULT_MODEL_ID: &str = "qwen3.6";
+const DEFAULT_MODEL_ID: &str = nan_harness_core::DEFAULT_CODING_MODEL_ID;
 
 /// Provider access, model catalog, and selection resolved before the gateway
 /// starts. `manager` outlives the session because the remembered model is

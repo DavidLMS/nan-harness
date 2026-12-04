@@ -70,7 +70,7 @@ ${markdownCode([copy.installWindowsCommand], 'powershell')}
 
 ${inlineMarkdown(copy.workflowText)}
 
-${markdownCode(['nanh <harness>', 'nanh claude', 'nanh codex --model qwen3.6'])}
+${markdownCode(['nanh <harness>', 'nanh claude', 'nanh codex --model qwen4-35b-a3b'])}
 
 ## ${copy.telemetryLabel}
 

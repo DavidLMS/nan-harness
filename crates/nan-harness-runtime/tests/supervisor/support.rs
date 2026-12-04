@@ -112,6 +112,7 @@ async fn fake_models(headers: HeaderMap) -> Response {
         "object": "list",
         "data": [
             {"id": "qwen3.6", "object": "model"},
+            {"id": "qwen4-35b-a3b", "object": "model"},
             {"id": "mimo-v2.6-flash", "object": "model"},
             {"id": "gemma4", "object": "model"},
             {"id": "qwen3-embedding", "object": "model"},

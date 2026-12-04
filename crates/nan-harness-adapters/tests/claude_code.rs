@@ -96,7 +96,12 @@ fn adapter_enables_the_runtime_model_picker_only_when_discovered() {
 
 #[test]
 fn adapter_defers_the_model_picker_to_live_discovery() {
-    for model in ["qwen3.6", "deepseek-v4-flash", "mimo-v2.6-flash", "gemma4"] {
+    for model in [
+        "qwen4-35b-a3b",
+        "deepseek-v4-flash",
+        "mimo-v2.6-flash",
+        "gemma4",
+    ] {
         let plan = ClaudeCodeAdapter
             .plan(&context_for_model(Vec::new(), model))
             .expect("supported model should plan");
@@ -181,7 +186,7 @@ fn adapter_rejects_auto_mode_for_other_nan_models() {
     assert!(
         error
             .to_string()
-            .contains("Claude Code Auto mode requires the qwen3.6 model")
+            .contains("Claude Code Auto mode requires the qwen4-35b-a3b model")
     );
 }
 
@@ -254,7 +259,7 @@ fn adapter_keeps_regular_qwen_routing_for_unsupported_versions() {
         .plan(&context)
         .expect("explicitly allowed old versions should retain normal launches");
 
-    assert_eq!(plan.process.arguments[3], "anthropic/nan/qwen3.6");
+    assert_eq!(plan.process.arguments[3], "anthropic/nan/qwen4-35b-a3b");
 }
 
 #[test]
@@ -268,7 +273,7 @@ fn adapter_rejects_arguments_that_can_replace_routing() {
 }
 
 fn context(user_arguments: Vec<String>) -> PlanContext {
-    context_for_model(user_arguments, "qwen3.6")
+    context_for_model(user_arguments, "qwen4-35b-a3b")
 }
 
 fn context_for_model(user_arguments: Vec<String>, model: &str) -> PlanContext {

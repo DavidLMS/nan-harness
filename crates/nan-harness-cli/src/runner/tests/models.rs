@@ -25,7 +25,7 @@ fn model_selection_precedence_is_explicit_then_remembered_then_default() {
     assert_eq!(
         choose_launch_model(None, None),
         LaunchModel {
-            id: "qwen3.6".to_owned(),
+            id: "qwen4-35b-a3b".to_owned(),
             source: LaunchModelSource::Default,
             reasoning: None,
         }
@@ -45,7 +45,7 @@ fn selections_are_remembered_only_after_eligible_successes() {
         reasoning: None,
     };
     let default = LaunchModel {
-        id: "qwen3.6".to_owned(),
+        id: "qwen4-35b-a3b".to_owned(),
         source: LaunchModelSource::Default,
         reasoning: None,
     };
@@ -107,7 +107,7 @@ fn selections_are_remembered_only_after_eligible_successes() {
             &default,
             &execution_report(
                 ExecutionOutcome::Succeeded,
-                Some("qwen3.6"),
+                Some("qwen4-35b-a3b"),
                 Some(ReasoningSelection::Toggle(true)),
             ),
         ),
@@ -366,18 +366,18 @@ fn implicit_fallback_prefers_default_then_live_bundled_models_only() {
         available: vec![
             "future-model".to_owned(),
             "glm5.3-flash".to_owned(),
-            "qwen3.6".to_owned(),
+            "qwen4-35b-a3b".to_owned(),
         ],
     });
     let models = [
         coding_model_profile("future-model").expect("generic profile"),
         coding_model_profile("glm5.3-flash").expect("bundled profile"),
-        coding_model_profile("qwen3.6").expect("default profile"),
+        coding_model_profile("qwen4-35b-a3b").expect("default profile"),
     ];
     assert_eq!(
         fallback_model(&selected, &error, &models),
         Some(LaunchModel {
-            id: "qwen3.6".to_owned(),
+            id: "qwen4-35b-a3b".to_owned(),
             source: LaunchModelSource::Fallback,
             reasoning: None,
         })
@@ -389,7 +389,7 @@ fn implicit_fallback_prefers_default_then_live_bundled_models_only() {
     assert_eq!(
         fallback_model(&default_selected, &error, &models),
         Some(LaunchModel {
-            id: "qwen3.6".to_owned(),
+            id: "qwen4-35b-a3b".to_owned(),
             source: LaunchModelSource::Fallback,
             reasoning: None,
         })

@@ -137,7 +137,7 @@ pub(super) fn deepseek_provider_settings(
 ) -> Result<String, PersistenceError> {
     let selected = models
         .iter()
-        .find(|model| model.id == "qwen3.6")
+        .find(|model| model.id == nan_harness_core::DEFAULT_CODING_MODEL_ID)
         .or_else(|| models.first())
         .ok_or(PersistenceError::NoModels)?;
     let patch = serde_json::json!([

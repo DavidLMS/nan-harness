@@ -113,7 +113,7 @@ instructions without installing. You can also install it yourself with
 
 ```sh
 nanh gentle-shell
-nanh gentle-shell --model qwen3.6
+nanh gentle-shell --model qwen4-35b-a3b
 nanh gentle-shell --no-chat-gateway
 nanh gentle-shell --force-search
 nanh gentle-shell -- --link
@@ -252,7 +252,7 @@ For everyday use, run `nanh <harness>`:
 
 ```sh
 nanh claude
-nanh codex --model qwen3.6
+nanh codex --model qwen4-35b-a3b
 nanh opencode --model deepseek-v4-flash
 ```
 
@@ -285,7 +285,7 @@ generations. Removing that shared configuration removes NaN's setup for both.
 To pass arguments to the harness itself, place `--` before them:
 
 ```sh
-nanh codex --model qwen3.6 -- --full-auto
+nanh codex --model qwen4-35b-a3b -- --full-auto
 nanh claude -- --resume
 ```
 

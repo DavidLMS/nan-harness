@@ -64,7 +64,7 @@ use yaml_serde::Value as YamlValue;
 
 const STATE_SCHEMA_VERSION: u8 = 1;
 const STATE_FILE_NAME: &str = "configurations.json";
-const DEFAULT_MODEL_ID: &str = "qwen3.6";
+const DEFAULT_MODEL_ID: &str = nan_harness_core::DEFAULT_CODING_MODEL_ID;
 const SEARCH_MCP_ID: &str = "nan-search";
 const PI_SEARCH_EXTENSION_FILE: &str = "extensions/nan-search.js";
 const OMP_SEARCH_EXTENSION_FILE: &str = "extensions/nan-search.mjs";

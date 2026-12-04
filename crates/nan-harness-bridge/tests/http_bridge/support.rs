@@ -67,6 +67,10 @@ pub(super) async fn post_messages(
 }
 
 pub(super) async fn start_servers() -> TestServers {
+    start_servers_with_default("qwen3.6").await
+}
+
+pub(super) async fn start_servers_with_default(default_model: &str) -> TestServers {
     let state = FakeNanState::default();
     let upstream_listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -95,13 +99,14 @@ pub(super) async fn start_servers() -> TestServers {
             models: ClaudeModelCatalog::from_provider_ids(
                 [
                     "qwen3.6".to_owned(),
+                    "qwen4-35b-a3b".to_owned(),
                     "glm5.2".to_owned(),
                     "glm5.3-flash".to_owned(),
                     "deepseek-v4-flash".to_owned(),
                     "mimo-v2.6-flash".to_owned(),
                     "gemma4".to_owned(),
                 ],
-                "qwen3.6",
+                default_model,
             )
             .expect("model catalog should build"),
             provider_api_key: Arc::new(SecretValue::new(PROVIDER_API_KEY).expect("provider key")),

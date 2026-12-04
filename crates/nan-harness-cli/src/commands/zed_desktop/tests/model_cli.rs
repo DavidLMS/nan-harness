@@ -1,6 +1,6 @@
 use super::super::process::validate_passthrough_arguments;
 use super::super::{ZedDesktopError, extract_semver, select_model};
-use super::fixtures::{generic_model, model};
+use super::fixtures::model;
 use nan_harness_core::ReasoningPolicy;
 
 #[test]
@@ -25,11 +25,11 @@ fn reserved_lifecycle_arguments_are_rejected() {
 fn model_selection_and_version_parsing_are_deterministic() {
     let models = vec![
         model("other", "Other", 1, 1, false, ReasoningPolicy::Unknown),
-        generic_model(),
+        nan_harness_core::CodingModelProfile::generic("qwen4-35b-a3b"),
     ];
     assert_eq!(
         select_model(&models, None).expect("default should exist"),
-        "qwen3.6"
+        "qwen4-35b-a3b"
     );
     assert_eq!(
         select_model(&models, Some("other")).expect("model should exist"),

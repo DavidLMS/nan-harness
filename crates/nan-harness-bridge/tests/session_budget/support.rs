@@ -18,7 +18,7 @@ use std::sync::{
 use tokio::net::TcpListener;
 
 pub const TOKEN: &str = "synthetic-session";
-pub const MODEL: &str = "qwen3.6";
+pub const MODEL: &str = "qwen4-35b-a3b";
 
 #[derive(Debug, Clone, Copy)]
 pub enum Transport {

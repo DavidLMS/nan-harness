@@ -215,7 +215,7 @@ fn claude_code_native_auto_mode_writes_after_qwen_review() {
     assert!(stdout.contains("\"permissionMode\":\"auto\""), "{stdout}");
     assert!(stdout.contains("\"name\":\"Write\""), "{stdout}");
     assert!(stdout.contains("NATIVE_AUTO_MODE_OK"), "{stdout}");
-    assert!(stdout.contains("anthropic/nan/qwen3.6"), "{stdout}");
+    assert!(stdout.contains("anthropic/nan/qwen4-35b-a3b"), "{stdout}");
     assert_eq!(
         std::fs::read_to_string(&probe).expect("Auto mode should create the probe"),
         "NATIVE_AUTO_FILE_OK"
@@ -254,7 +254,7 @@ fn claude_code_subagent_inherits_the_nan_model_and_completes_a_tool_cycle() {
     assert!(stdout.contains("\"subagent_type\":\"Explore\""), "{stdout}");
     assert!(stdout.contains("\"name\":\"Read\""), "{stdout}");
     assert!(
-        stdout.contains("\"resolvedModel\":\"anthropic/nan/qwen3.6\""),
+        stdout.contains("\"resolvedModel\":\"anthropic/nan/qwen4-35b-a3b\""),
         "{stdout}"
     );
     assert!(stdout.contains("SUBAGENT_OK"), "{stdout}");
@@ -276,7 +276,7 @@ fn claude_code_continues_and_resumes_local_sessions_through_nan() {
         &[
             "claude",
             "--model",
-            "qwen3.6",
+            "qwen4-35b-a3b",
             "--",
             "-p",
             &initial_prompt,
@@ -332,7 +332,7 @@ fn claude_code_continues_and_resumes_local_sessions_through_nan() {
         &[
             "claude",
             "--model",
-            "qwen3.6",
+            "qwen4-35b-a3b",
             "--",
             "--resume",
             &session_id,
@@ -358,7 +358,7 @@ fn claude_code_continues_and_resumes_local_sessions_through_nan() {
     );
     assert!(
         resumed_json["modelUsage"]
-            .get("anthropic/nan/qwen3.6")
+            .get("anthropic/nan/qwen4-35b-a3b")
             .is_some(),
         "{resumed_json}"
     );
@@ -385,6 +385,10 @@ fn run_claude_in_with_config(
     Command::new(env!("CARGO_BIN_EXE_nan-harness"))
         .current_dir(current_directory)
         .env("CLAUDE_CONFIG_DIR", config_directory)
+        .env(
+            "NAN_HARNESS_CONFIG_DIR",
+            config_directory.join("nan-harness"),
+        )
         .args(arguments)
         .output()
         .expect("nan-harness should start")

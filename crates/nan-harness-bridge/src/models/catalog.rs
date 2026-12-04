@@ -3,7 +3,7 @@ use crate::error::BridgeError;
 use nan_harness_core::model::ReasoningPolicy;
 use nan_harness_core::{
     CLAUDE_AUTO_MODE_COMPATIBILITY_ALIAS, CLAUDE_AUTO_MODE_PROVIDER_MODEL_ID, CodingModelProfile,
-    SecretValue, claude_gateway_model_id, coding_models_from_provider_ids,
+    DEFAULT_CODING_MODEL_ID, SecretValue, claude_gateway_model_id, coding_models_from_provider_ids,
 };
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
@@ -251,14 +251,15 @@ fn claude_desktop_gateway_model_id(provider_model_id: &str) -> String {
 
 fn desktop_model_priority(model_id: &str) -> usize {
     match model_id {
-        "qwen3.6" => 0,
-        "qwen3.8-flash" => 1,
-        "deepseek-v4-flash" => 2,
-        "mimo-v2.6-flash" => 3,
-        "gemma4" => 4,
-        "glm5.2" => 5,
-        "glm5.3-flash" => 6,
-        "glm5.3" => 7,
+        DEFAULT_CODING_MODEL_ID => 0,
+        "qwen3.6" => 1,
+        "qwen3.8-flash" => 2,
+        "deepseek-v4-flash" => 3,
+        "mimo-v2.6-flash" => 4,
+        "gemma4" => 5,
+        "glm5.2" => 6,
+        "glm5.3-flash" => 7,
+        "glm5.3" => 8,
         _ => usize::MAX,
     }
 }
@@ -402,16 +403,31 @@ mod tests {
     }
 
     #[test]
+    fn desktop_catalog_starts_with_the_default_model() {
+        let catalog = ClaudeModelCatalog::for_desktop(
+            nan_harness_core::coding_models_from_provider_ids([
+                "gemma4".to_owned(),
+                "qwen3.6".to_owned(),
+                "qwen4-35b-a3b".to_owned(),
+            ]),
+            None,
+        )
+        .expect("catalog should build");
+
+        assert_eq!(catalog.default_model().provider_id(), "qwen4-35b-a3b");
+    }
+
+    #[test]
     fn catalog_routes_the_auto_mode_alias_to_qwen_when_selected() {
         let catalog = ClaudeModelCatalog::from_provider_ids(
-            ["qwen3.6".to_owned(), "mimo-v2.6-flash".to_owned()],
-            "qwen3.6",
+            ["qwen4-35b-a3b".to_owned(), "mimo-v2.6-flash".to_owned()],
+            "qwen4-35b-a3b",
         )
         .expect("catalog should build");
 
         assert_eq!(
             catalog.resolve("opus").map(ClaudeModel::provider_id),
-            Some("qwen3.6")
+            Some("qwen4-35b-a3b")
         );
     }
 

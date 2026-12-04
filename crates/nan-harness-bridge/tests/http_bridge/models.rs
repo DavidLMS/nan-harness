@@ -23,12 +23,13 @@ async fn bridge_lists_only_the_configured_claude_code_models() {
     assert_eq!(response.status(), StatusCode::OK);
     let response: Value = response.json().await.expect("model list should be JSON");
     assert_eq!(response["has_more"], false);
-    assert_eq!(response["data"].as_array().map(Vec::len), Some(6));
+    assert_eq!(response["data"].as_array().map(Vec::len), Some(7));
     assert_eq!(response["data"][0]["id"], "anthropic/nan/qwen3.6");
     assert_eq!(response["data"][0]["display_name"], "NaN · Qwen 3.6");
-    assert_eq!(response["data"][1]["id"], "anthropic/nan/deepseek-v4-flash");
-    assert_eq!(response["data"][2]["id"], "anthropic/nan/mimo-v2.6-flash");
-    assert_eq!(response["data"][3]["id"], "anthropic/nan/gemma4");
+    assert_eq!(response["data"][1]["id"], "anthropic/nan/qwen4-35b-a3b");
+    assert_eq!(response["data"][2]["id"], "anthropic/nan/deepseek-v4-flash");
+    assert_eq!(response["data"][3]["id"], "anthropic/nan/mimo-v2.6-flash");
+    assert_eq!(response["data"][4]["id"], "anthropic/nan/gemma4");
     servers.shutdown().await;
 }
 
