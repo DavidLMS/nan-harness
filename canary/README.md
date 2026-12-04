@@ -859,7 +859,10 @@ misses or unsupported actions) are eligible after validated application, global,
 clipboard and foreground cleanup. Process cleanup exceptions, invalid evidence,
 identity failures and semantic mismatches stop immediately. Startup diagnostics
 remain single-attempt. Each retry creates a new checker session and fact directory;
-the frozen installation is reused and its identity rechecked.
+the frozen installation is reused and its identity rechecked. Claude Desktop on
+Windows holds one foreground-timeout session across all attempts, because Windows
+can refuse to change that setting again after the first one; the original value
+is restored once, and the final receipt must prove it.
 
 A blocked `window-changed` before probe launch also permits a fresh session.
 The checker stops at that window guard, so its trailing blocked `not-run`

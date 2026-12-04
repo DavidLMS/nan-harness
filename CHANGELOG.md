@@ -7,6 +7,12 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Hold the Windows foreground timeout across Claude Desktop qualification
+  attempts, so a retry no longer fails while preparing focus. A refused
+  restoration also keeps reporting the first failing stage and error.
+
 ## [0.1.36] - 2026-12-04
 
 ### Fixed

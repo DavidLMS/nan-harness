@@ -743,6 +743,19 @@ def retryable_qualification(result):
 def run_attempts(args):
     if args.attempts == 1:
         return phase_call('run', lambda: run(args))
+    if args.app != 'claude-desktop' or args.platform != 'windows':
+        return run_attempt_sequence(args)
+
+    # Windows refuses to change the timeout once this process can no longer take
+    # the foreground, as after a first attempt. Hold it across every attempt: each
+    # attempt then finds it already zero, and the final receipt proves restoration.
+    def hold_foreground():
+        with prepare_windows_foreground(args.directory / 'qualification-facts'):
+            return run_attempt_sequence(args)
+    return phase_call('foreground-setup', hold_foreground)
+
+
+def run_attempt_sequence(args):
     history = args.directory / 'attempts'
     phase_call('history-directory', lambda: ensure_private_directory(history))
     launcher = args.real_nanh if args.app == 'zed-desktop' else (

@@ -114,6 +114,37 @@ class ForegroundSessionTests(unittest.TestCase):
                     self.fail('session must not run')
         self.assertEqual(caught.exception.nanh_foreground_stage, 'prepare')
 
+    def test_refused_restoration_keeps_the_first_failure_facts(self):
+        api = FakeTimeout()
+
+        def refuse(value):
+            error = RuntimeError('synthetic refusal')
+            error.nanh_foreground_winerror = 5 if value == 0 else 87
+            raise error
+        api.set = refuse
+        with tempfile.TemporaryDirectory() as tmp, patch.object(session, 'ForegroundTimeout', return_value=api):
+            with self.assertRaises(RuntimeError) as caught:
+                with session.prepare(tmp):
+                    self.fail('session must not run')
+        self.assertEqual(caught.exception.nanh_foreground_stage, 'prepare')
+        self.assertEqual(caught.exception.nanh_foreground_winerror, 5)
+
+    def test_held_session_lets_later_attempts_run_without_changing_the_timeout(self):
+        api = FakeTimeout()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(session, 'ForegroundTimeout', return_value=api):
+            facts = Path(tmp) / 'facts'
+            with session.prepare(facts):
+                for _ in range(2):
+                    facts.mkdir(exist_ok=True)
+                    with session.prepare(facts):
+                        self.assertEqual(api.value, 0)
+                    inner = json.loads((facts / 'windows-foreground-session.json').read_text())
+                    self.assertEqual((inner['stage'], inner['originalTimeoutMs']), ('completed', 0))
+                    self.assertEqual(api.writes, [0])
+            final = json.loads((facts / 'windows-foreground-session.json').read_text())
+        self.assertEqual(api.writes, [0, 200000])
+        self.assertEqual((final['stage'], final['originalTimeoutMs']), ('completed', 200000))
+
 
 if __name__ == '__main__':
     unittest.main()

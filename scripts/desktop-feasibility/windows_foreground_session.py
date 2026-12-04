@@ -47,6 +47,7 @@ def prepare(facts):
     api = None
     original = None
     changed = False
+    failure = None
     try:
         api = ForegroundTimeout()
         original = api.read()
@@ -65,6 +66,7 @@ def prepare(facts):
     except (OSError, RuntimeError, ValueError) as error:
         receipt['failureStage'] = receipt['stage']
         _attach_stage(error, receipt['stage'])
+        failure = error
         raise
     finally:
         try:
@@ -80,14 +82,20 @@ def prepare(facts):
         except (OSError, RuntimeError, ValueError) as error:
             if receipt['failureStage'] is None:
                 receipt['failureStage'] = 'restore'
+            if failure is not None:
+                # This error replaces the first one, so it must carry its facts.
+                error.nanh_foreground_winerror = getattr(failure, 'nanh_foreground_winerror', None)
+                _attach_stage(error, failure.nanh_foreground_stage)
             _attach_stage(error, 'restore')
             raise
         finally:
-            write_json(Path(facts) / 'windows-foreground-session.json', receipt)
+            # A session held across attempts can end before its facts exist.
+            if Path(facts).is_dir():
+                write_json(Path(facts) / 'windows-foreground-session.json', receipt)
 
 
 def _attach_stage(error, stage):
-    # Preserve the first failing stage; restoration reports its own error.
+    # Preserve the first failing stage.
     if getattr(error, 'nanh_foreground_stage', None) is None:
         try:
             error.nanh_foreground_stage = stage

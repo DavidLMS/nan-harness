@@ -134,11 +134,11 @@ class QualificationRetryTests(unittest.TestCase):
         self.assertFalse(runner.retryable_qualification({**result, 'probes': [
             result['probes'][0], result['probes'][0], dict(status='passed')]}))
 
-    def execute(self, results, statuses, error=None):
+    def execute(self, results, statuses, error=None, app='zed-desktop', platform='linux'):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            args = argparse.Namespace(attempts=3, directory=root, app='zed-desktop',
-                platform='linux', source_sha='a' * 40, real_nanh=root/'nanh',
+            args = argparse.Namespace(attempts=3, directory=root, app=app,
+                platform=platform, source_sha='a' * 40, real_nanh=root/'nanh',
                 checker=root/'checker', prepared=root/'prepared', frozen=root/'frozen')
             calls = []
             def run(options):
@@ -168,6 +168,29 @@ class QualificationRetryTests(unittest.TestCase):
         status, count, history = self.execute([failed, passed], [1, 0])
         self.assertEqual((status, count), (0, 2))
         self.assertEqual(history, [failed, passed])
+
+    def test_claude_windows_holds_one_foreground_session_across_attempts(self):
+        from contextlib import contextmanager
+        events = []
+
+        @contextmanager
+        def prepare(facts):
+            events.append(('prepare', facts.name))
+            try:
+                yield
+            finally:
+                events.append(('restore', facts.name))
+        failed = self.result()
+        passed = {**failed, 'outcome': 'passed', 'reason': None,
+                  'probes': [dict(status='passed')] * 3}
+        with patch.dict(runner.os.environ, {'FEASIBILITY_HERMES_LAUNCHER': '/unused'}), patch.object(
+                runner, 'prepare_windows_foreground', prepare):
+            self.assertEqual(self.execute([failed, passed], [1, 0], app='claude-desktop',
+                                          platform='windows')[:2], (0, 2))
+            self.assertEqual(events, [('prepare', 'qualification-facts'),
+                                      ('restore', 'qualification-facts')])
+            self.execute([failed, passed], [1, 0])
+        self.assertEqual(len(events), 2)
 
     def test_exhaustion_and_uncertain_cleanup_stop(self):
         failed = self.result()
