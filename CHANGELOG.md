@@ -11,6 +11,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Build Hermes Desktop for qualification with the dependency versions locked by
   its own revision, so an incompatible PyPI release cannot break the check.
+- Check the Goose version served by its official install channel instead of
+  GitHub's latest release, which can be published without CLI archives.
 
 ## [0.1.38] - 2026-12-04
 

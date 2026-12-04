@@ -96,6 +96,8 @@ _TEXT_SOURCES = {
     "prime-agent": "https://pub-728493de92a943e2a9b2d17b4719f318.r2.dev/stable",
 }
 _COMMIT = re.compile(r"[0-9a-f]{40}\Z")
+GOOSE_CHANNEL_ASSET = "goose-x86_64-pc-windows-msvc.zip"
+_ASSET_DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 _MANIFEST_METADATA_ERRORS = (OSError, KeyError, TypeError, ValueError, UnicodeError)
 _RESOLUTION_CATEGORIES = frozenset({
     "timeout", "dns", "tls", "http", "invalid-json", "missing-tag",
@@ -291,6 +293,29 @@ def _pinned_project_version(repo, tag, fetch_json, fetch_document):
     return version, commit
 
 
+def _goose_stable_version(repo, fetch_json):
+    """Resolve the version behind Goose's official install channel.
+
+    The official installer reads the moving `stable` release, not GitHub's latest
+    one, which upstream can publish without CLI archives when its build fails.
+    """
+    def digest(release):
+        for asset in release["assets"]:
+            if asset["name"] == GOOSE_CHANNEL_ASSET:
+                value = asset["digest"]
+                return value if isinstance(value, str) and _ASSET_DIGEST.fullmatch(value) else None
+        return None
+
+    releases = "https://api.github.com/repos/" + repo + "/releases"
+    stable = digest(fetch_json(releases + "/tags/stable"))
+    if stable is None:
+        raise ValueError("official Goose channel omitted its archive digest")
+    for release in fetch_json(releases + "?per_page=10"):
+        if release["tag_name"] != "stable" and not release["prerelease"] and digest(release) == stable:
+            return _version(release["tag_name"])
+    raise ValueError("official Goose channel does not match a recent release")
+
+
 def _resolve_one(harness, system, architecture, model, fetch_json, fetch_text, fetch_document):
     source, package = _source(harness, system)
     ref = ""
@@ -310,6 +335,9 @@ def _resolve_one(harness, system, architecture, model, fetch_json, fetch_text, f
             project = json.loads(fetch_document("https://raw.githubusercontent.com/" + repo + "/" + ref
                                                 + "/apps/zcode-cli/package.json"))
             version = _version(project["version"])
+            return FrozenHarness(harness, version, system, architecture, source, package, model, ref)
+        if harness == "goose":
+            version = _goose_stable_version(repo, fetch_json)
             return FrozenHarness(harness, version, system, architecture, source, package, model, ref)
         release = fetch_json("https://api.github.com/repos/" + repo + "/releases/latest")
         try:

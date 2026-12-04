@@ -463,25 +463,50 @@ class CliResolutionTests(unittest.TestCase):
             return {}
 
         _, unresolved = suite.resolve_manifest(
-            ["goose"], "macos", "aarch64", "qwen3.6", fetch_json=missing_tag)
+            ["omp"], "macos", "aarch64", "qwen3.6", fetch_json=missing_tag)
         self.assertEqual(unresolved[0].diagnostic, {"category": "missing-tag"})
 
         def invalid_version(_url):
             return {"tag_name": "not-a-version"}
 
         _, unresolved = suite.resolve_manifest(
-            ["goose"], "macos", "aarch64", "qwen3.6", fetch_json=invalid_version)
+            ["omp"], "macos", "aarch64", "qwen3.6", fetch_json=invalid_version)
         self.assertEqual(unresolved[0].diagnostic, {"category": "invalid-version"})
 
         self.assertEqual(self.resolve_error(json.JSONDecodeError("secret", "{}", 0)).diagnostic,
                          {"category": "invalid-json"})
+
+    def test_goose_follows_its_install_channel_not_the_latest_release(self):
+        def release(tag, digest, prerelease=False):
+            assets = [{"name": "goose-acp-x86_64-pc-windows-msvc.zip", "digest": "sha256:" + "f" * 64}]
+            if digest:
+                assets.append({"name": suite.GOOSE_CHANNEL_ASSET, "digest": "sha256:" + digest * 64})
+            return {"tag_name": tag, "prerelease": prerelease, "assets": assets}
+
+        def resolve(stable, releases):
+            def fetch_json(url):
+                self.assertNotIn("/releases/latest", url)
+                return stable if url.endswith("/releases/tags/stable") else releases
+            return suite.resolve_manifest(["goose"], "linux", "aarch64", "qwen3.6", fetch_json=fetch_json)
+
+        stable = release("stable", "a")
+        incomplete = release("v1.62.0", None)
+        resolved, unresolved = resolve(stable, [incomplete, stable, release("v1.61.1", "a"),
+                                                release("v1.61.0", "b")])
+        self.assertEqual(([item.version for item in resolved], unresolved), (["1.61.1"], []))
+        for channel, releases in ((stable, [incomplete, stable, release("v1.61.0", "b")]),
+                                  (stable, [release("v1.61.1", "a", prerelease=True)]),
+                                  (release("stable", None), [incomplete])):
+            with self.subTest(channel=channel, releases=releases):
+                resolved, unresolved = resolve(channel, releases)
+                self.assertEqual((resolved, len(unresolved)), ([], 1))
 
     def test_success_manifest_has_no_diagnostic_and_unresolved_is_strict(self):
         def success(_url):
             return {"tag_name": "v1.2.3"}
 
         resolved, unresolved = suite.resolve_manifest(
-            ["goose"], "macos", "aarch64", "qwen3.6", fetch_json=success)
+            ["omp"], "macos", "aarch64", "qwen3.6", fetch_json=success)
         self.assertEqual(unresolved, [])
         self.assertNotIn("diagnostic", resolved[0].as_dict())
 
