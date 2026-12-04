@@ -7,6 +7,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Build Hermes Desktop for qualification with the dependency versions locked by
+  its own revision, so an incompatible PyPI release cannot break the check.
+
 ## [0.1.38] - 2026-12-04
 
 ### Changed

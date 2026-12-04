@@ -498,6 +498,59 @@ class DesktopInstallTests(unittest.TestCase):
         self.assertNotIn("main", commands[2])
         self.assertNotIn("latest", commands[2])
 
+    def test_hermes_constraints_follow_the_revision_lock(self):
+        lock = """
+[[package]]
+name = "fastapi"
+version = "0.133.1"
+source = { registry = "https://pypi.org/simple" }
+[[package]]
+name = "scipy"
+version = "1.17.1"
+source = { registry = "https://pypi.org/simple" }
+[[package]]
+name = "scipy"
+version = "1.18.0"
+source = { registry = "https://pypi.org/simple" }
+[[package]]
+name = "hermes-agent"
+version = "0.21.5"
+source = { editable = "." }
+"""
+        self.assertEqual(INSTALL.hermes_constraints(lock), "fastapi==0.133.1\n")
+        with self.assertRaises(ValueError):
+            INSTALL.hermes_constraints("package = []")
+
+    def test_hermes_build_applies_the_lock_and_stops_without_it(self):
+        item = {"app": "hermes-desktop", "url": "https://github.com/NousResearch/hermes-agent.git",
+                "revision": "b" * 40}
+        for present in (True, False):
+            with self.subTest(present=present), tempfile.TemporaryDirectory() as directory:
+                workspace = Path(directory) / "hermes"
+                operations = []
+
+                def run(command, **options):
+                    operation = options["operation"]
+                    operations.append(operation)
+                    if operation == "git_checkout" and present:
+                        source = workspace / "hermes-agent"
+                        source.mkdir()
+                        (source / "uv.lock").write_text(
+                            '[[package]]\nname = "fastapi"\nversion = "0.133.1"\n'
+                            'source = { registry = "https://pypi.org/simple" }\n')
+                    if operation == "pip_install":
+                        constraint = Path(command[command.index("--constraint") + 1])
+                        self.assertEqual(constraint.read_text(), "fastapi==0.133.1\n")
+                        return False
+                    return True
+
+                with patch.object(INSTALL, "_run", side_effect=run), \
+                        patch.object(INSTALL, "_runtime_facts", return_value=None), \
+                        patch.object(INSTALL, "_fail", side_effect=RuntimeError("stopped")), \
+                        self.assertRaises(RuntimeError):
+                    INSTALL._prepare_hermes(item, workspace)
+                self.assertEqual("pip_install" in operations, present)
+
     def test_hermes_bootstrap_uses_running_python_on_every_host(self):
         item = {"app": "hermes-desktop", "url": "https://github.com/NousResearch/hermes-agent.git",
                 "revision": "b" * 40}

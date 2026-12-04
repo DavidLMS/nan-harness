@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from desktop_suite import read_frozen_manifest
@@ -386,6 +387,24 @@ def materialize_verified(source, destination, expected):
         _fail("artifact", "verify_digest", "identity_failure")
 
 
+HERMES_CONSTRAINTS = "hermes-constraints.txt"
+
+
+def hermes_constraints(lock):
+    """Pin pip to the revision's own lock, so later PyPI releases cannot change the build.
+
+    Packages locked at several marker-dependent versions stay unconstrained.
+    """
+    versions = {}
+    for package in tomllib.loads(lock)["package"]:
+        if "registry" in package.get("source", {}):
+            versions.setdefault(package["name"], set()).add(package["version"])
+    pins = [f"{name}=={min(found)}" for name, found in sorted(versions.items()) if len(found) == 1]
+    if not pins:
+        raise ValueError("Hermes lock has no registry packages")
+    return "\n".join(pins) + "\n"
+
+
 def hermes_source_commands(release, root):
     """Build Hermes at the manifest's exact commit, never a branch or date tag."""
     revision = release.get("revision", "")
@@ -400,7 +419,8 @@ def hermes_source_commands(release, root):
         # Use the interpreter running this action: Windows runners commonly
         # expose it as `python`, while Unix runners may expose `python3`.
         ((sys.executable, "-m", "venv", source / "venv"), None),
-        ((source / "venv" / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python"), "-m", "pip", "install", "--disable-pip-version-check", "-e", source), None),
+        ((source / "venv" / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python"), "-m", "pip", "install", "--disable-pip-version-check",
+          "--constraint", source.parent / HERMES_CONSTRAINTS, "-e", source), None),
         (("npm", "ci", "--no-audit", "--no-fund"), source),
         (("npm", "run", "pack"), source / "apps" / "desktop"),
     )
@@ -420,6 +440,12 @@ def _prepare_hermes(release, workspace):
         operation = _hermes_operation(command)
         facts = None
         if operation == "pip_install":
+            try:
+                lock = (workspace / "hermes-agent" / "uv.lock").read_text(encoding="utf-8")
+                constraints = hermes_constraints(lock)
+            except (OSError, ValueError, KeyError, TypeError):
+                _fail("hermes_build", "pip_install", "missing_artifact")
+            (workspace / HERMES_CONSTRAINTS).write_text(constraints, encoding="utf-8")
             facts = _runtime_facts(command[0], workspace / "hermes-agent")
         if not _run(command, cwd=cwd, timeout=900, stage="hermes_build", operation=operation,
                     pip_facts=facts):
