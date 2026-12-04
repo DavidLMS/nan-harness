@@ -137,3 +137,27 @@ fn prime_native_selects_the_toggle_provider_for_mimo() {
             .contains(&"nan/*,nan-thinking/*".into())
     );
 }
+
+#[test]
+fn prime_native_scopes_models_only_where_the_flag_exists() {
+    for (version, scoped) in [
+        ("0.10.0", true),
+        ("0.10.5", true),
+        ("0.10.6", false),
+        ("0.10.7", false),
+        ("0.11.0", false),
+    ] {
+        let mut context = context(HarnessKind::PrimeAgent, vec!["--continue".into()]);
+        context.harness.detected_version = version.into();
+        let mut expected = vec!["--provider", "nan", "--model", "qwen3.6"];
+        if scoped {
+            expected.extend(["--models", "nan/*,nan-thinking/*"]);
+        }
+        expected.push("--continue");
+        assert_eq!(
+            plan(&PrimeAgentAdapter, &context).process.arguments,
+            expected,
+            "Prime Agent {version}"
+        );
+    }
+}

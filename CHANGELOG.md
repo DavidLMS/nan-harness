@@ -16,6 +16,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Report the failing Windows foreground-setup stage and its numeric Windows
   error when a Claude Desktop qualification session cannot prepare focus.
 
+- Launch Prime Agent 0.10.6 and later without the `--models` option, which
+  upstream removed along with scoped models. Their model picker now lists every
+  available provider; earlier 0.10 releases keep the NaN-only scope.
+
 ## [0.1.35] - 2026-11-28
 
 ### Fixed

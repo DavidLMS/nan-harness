@@ -13,6 +13,11 @@ pub(crate) fn uses_native_configuration(version: &str) -> bool {
     semver::Version::parse(version).is_ok_and(|version| version >= semver::Version::new(0, 10, 0))
 }
 
+/// Prime 0.10.6 removed scoped models and rejects `--models` as an unknown option.
+fn supports_model_scope(version: &str) -> bool {
+    semver::Version::parse(version).is_ok_and(|version| version < semver::Version::new(0, 10, 6))
+}
+
 pub(crate) fn native_plan(context: &PlanContext) -> Result<LaunchPlan, PlanError> {
     validate_routing_arguments(
         &context.user_arguments,
@@ -34,9 +39,10 @@ pub(crate) fn native_plan(context: &PlanContext) -> Result<LaunchPlan, PlanError
         },
         "--model".into(),
         context.model.resolved_id.clone(),
-        "--models".into(),
-        "nan/*,nan-thinking/*".into(),
     ];
+    if supports_model_scope(&context.harness.detected_version) {
+        arguments.extend(["--models".into(), "nan/*,nan-thinking/*".into()]);
+    }
     arguments.extend(context.user_arguments.iter().cloned());
     let mut environment = provider_environment();
     environment.insert(
