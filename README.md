@@ -299,8 +299,8 @@ Reasoning controls follow the selected NaN model, independently of whether the
 model returns a reasoning trace. GLM 5.3 and GLM 5.3 Flash expose low, medium,
 high and max. Qwen 3.6 and Gemma 4 also allow explicit off. DeepSeek V4 Flash
 and Qwen 3.8 Flash retain automatic reasoning without an adjustable effort
-selector. MiMo keeps its separate thinking switch. Unknown discovered models
-remain available with conservative capabilities.
+selector. MiMo and Qwen4 35B A3B keep a separate thinking switch. Unknown
+discovered models remain available with conservative capabilities.
 
 Native controls use each client's format. Codex's `xhigh` maps to NaN `max`.
 Pi and Prime Agent before 0.10 include `/nan-reasoning auto|off|low|medium|high|max`;

@@ -363,3 +363,24 @@ fn new_chat_profiles_do_not_advertise_models_missing_from_discovery() {
     assert_eq!(models[1].source, ProfileSource::Generic);
     assert!(models.iter().all(|model| model.id != "qwen4-max"));
 }
+
+#[test]
+fn qwen4_small_moe_exposes_only_the_verified_reasoning_switch() {
+    let models = coding_models_from_provider_ids(["qwen4-35b-a3b".to_owned()]);
+    assert_eq!(models.len(), 1);
+    let profile = &models[0];
+    assert_eq!(profile.source, ProfileSource::Bundled);
+    assert_eq!(profile.context_window, 262_144);
+    assert_eq!(profile.max_output_tokens, 65_536);
+    assert!(profile.image_input);
+    assert_eq!(
+        profile.reasoning.default_selection(),
+        ReasoningSelection::Toggle(true)
+    );
+    assert!(profile.reasoning.accepts(ReasoningSelection::Toggle(false)));
+    assert!(
+        !profile
+            .reasoning
+            .accepts(ReasoningSelection::Effort(ReasoningEffort::High))
+    );
+}

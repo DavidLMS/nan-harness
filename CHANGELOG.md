@@ -7,6 +7,15 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Add a Qwen4 35B A3B profile (`qwen4-35b-a3b`) with its 256K context, 64K
+  output, vision, tools and on/off thinking switch.
+
+### Changed
+
+- Use `qwen4-35b-a3b` as the default model for live compatibility checks.
+
 ### Fixed
 
 - Hold the Windows foreground timeout across Claude Desktop qualification

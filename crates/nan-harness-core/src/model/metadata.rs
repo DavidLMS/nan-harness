@@ -15,7 +15,7 @@ pub const KNOWN_NON_CODING_MODELS: [&str; 7] = [
     "qwen-image-2.1",
     "minimax-h3",
 ];
-pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 14] = [
+pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 15] = [
     CodingModelMetadata {
         id: "qwen3.6",
         display_name: "NaN · Qwen 3.6",
@@ -27,6 +27,20 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 14] = [
             supported: SupportedReasoningEfforts::ALL,
             default: ReasoningEffort::High,
             supports_disabled: true,
+        },
+    },
+    // NaN model sheet and live probes (2026-12-04): reasoning is on by default
+    // and can be disabled. Effort levels are accepted, but NaN does not define
+    // their behavior and probes showed no reliable difference between them.
+    CodingModelMetadata {
+        id: "qwen4-35b-a3b",
+        display_name: "NaN · Qwen4 35B A3B",
+        description: "General reasoning · tools + vision · 256K",
+        context_window: 262_144,
+        max_output_tokens: 65_536,
+        image_input: true,
+        reasoning: ReasoningPolicy::Toggle {
+            default_enabled: true,
         },
     },
     CodingModelMetadata {
