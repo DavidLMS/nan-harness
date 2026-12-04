@@ -10,8 +10,11 @@ const POLICY_MARKERS: [&str; 3] = [
 ];
 const STAGE_ONE_MARKER: &str = "Stage 1 does NOT apply user intent or ALLOW exceptions";
 const STAGE_TWO_MARKER: &str = "Review the classification process and follow it carefully";
+// Newer Claude Code versions add a 2,048-token reasoning allowance to each stage.
 const STAGE_ONE_MAX_TOKENS: u64 = 64;
+const STAGE_ONE_REASONING_MAX_TOKENS: u64 = 2_112;
 const STAGE_TWO_MAX_TOKENS: u64 = 8_192;
+const STAGE_TWO_REASONING_MAX_TOKENS: u64 = 10_240;
 const QWEN_STAGE_ONE_MAX_TOKENS: u64 = 256;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,8 +51,8 @@ pub(crate) fn detect(
     }
 
     let expected_stage = match fingerprint.max_tokens {
-        Some(STAGE_ONE_MAX_TOKENS) => Some(ClassifierStage::One),
-        Some(STAGE_TWO_MAX_TOKENS) => Some(ClassifierStage::Two),
+        Some(STAGE_ONE_MAX_TOKENS | STAGE_ONE_REASONING_MAX_TOKENS) => Some(ClassifierStage::One),
+        Some(STAGE_TWO_MAX_TOKENS | STAGE_TWO_REASONING_MAX_TOKENS) => Some(ClassifierStage::Two),
         _ => None,
     };
     let Some(expected_stage) = expected_stage else {
@@ -111,9 +114,12 @@ mod tests {
     fn detects_both_qualified_classifier_stages() {
         let gateway_model = claude_gateway_model_id(CLAUDE_AUTO_MODE_PROVIDER_MODEL_ID);
         for model in [CLAUDE_AUTO_MODE_COMPATIBILITY_ALIAS, &gateway_model] {
-            for (max_tokens, expected) in
-                [(64, ClassifierStage::One), (8_192, ClassifierStage::Two)]
-            {
+            for (max_tokens, expected) in [
+                (64, ClassifierStage::One),
+                (2_112, ClassifierStage::One),
+                (8_192, ClassifierStage::Two),
+                (10_240, ClassifierStage::Two),
+            ] {
                 let fingerprint = RequestFingerprint {
                     model,
                     max_tokens: Some(max_tokens),
@@ -132,16 +138,18 @@ mod tests {
 
     #[test]
     fn rejects_classifier_shapes_with_unknown_prompts() {
-        let fingerprint = RequestFingerprint {
-            model: CLAUDE_AUTO_MODE_COMPATIBILITY_ALIAS,
-            max_tokens: Some(64),
-            shape: RequestShape::ClassifierCandidate,
-            policy: PolicyFingerprint::Unknown,
-            stage_marker: Some(ClassifierStage::One),
-        };
+        for max_tokens in [64, 2_112] {
+            let fingerprint = RequestFingerprint {
+                model: CLAUDE_AUTO_MODE_COMPATIBILITY_ALIAS,
+                max_tokens: Some(max_tokens),
+                shape: RequestShape::ClassifierCandidate,
+                policy: PolicyFingerprint::Unknown,
+                stage_marker: Some(ClassifierStage::One),
+            };
 
-        let error = detect(&fingerprint).expect_err("unknown policy must fail closed");
-        assert_eq!(error.code(), "NH-BRIDGE-102");
+            let error = detect(&fingerprint).expect_err("unknown policy must fail closed");
+            assert_eq!(error.code(), "NH-BRIDGE-102");
+        }
     }
 
     #[test]
