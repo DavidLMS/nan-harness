@@ -15,6 +15,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   GitHub's latest release, which can be published without CLI archives.
 - Wait for Hermes Desktop to finish rebuilding a failed turn before the
   qualification check selects its Retry button.
+- Skip the npm audit embedded in OpenCode during hosted checks. It could hold
+  the harness for over a minute and exceed the check's time limit.
 
 ## [0.1.38] - 2026-12-04
 

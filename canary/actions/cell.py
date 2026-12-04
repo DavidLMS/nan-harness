@@ -1068,6 +1068,26 @@ def windows_install_failure(marker, fallback):
         marker.unlink(missing_ok=True)
 
 
+def disable_opencode_npm_audit(environment):
+    """Skip the npm audit that OpenCode 1.x runs inside its own process.
+
+    On first use it installs its plugin package with an embedded npm. The
+    advisory calculation can hold the event loop for over a minute, so a cell
+    would measure npm advisories instead of the harness contract. Conformance
+    clears the environment, so use npm's global configuration, which the
+    embedded npm resolves from the private executable's own location.
+    """
+    modules = Path(environment["NPM_CONFIG_PREFIX"])
+    if os.name != "nt":
+        modules /= "lib"
+    binaries = modules / "node_modules/opencode-ai/bin"
+    if not binaries.is_dir():
+        return
+    configuration = (binaries if os.name == "nt" else binaries.parent) / "etc/npmrc"
+    configuration.parent.mkdir(exist_ok=True)
+    configuration.write_text("audit=false\n", encoding="utf-8")
+
+
 def install(args, state):
     command = installer_command(args.harness, args.harness_version, getattr(args, "harness_ref", "") or "")
     environment = cell_environment(args.directory)
@@ -1107,6 +1127,8 @@ def install(args, state):
             finally:
                 marker.unlink(missing_ok=True)
         raise InstallFailure(INSTALLER_FAILURE_PHASE, installer_code)
+    if args.harness == "opencode":
+        disable_opencode_npm_audit(environment)
     doctor = args.directory / "doctor.json"
     try:
         status = private_command([str(args.binary), "doctor", args.harness, "--allow-unsupported",

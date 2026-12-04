@@ -60,6 +60,19 @@ class CellIsolationTests(unittest.TestCase):
             self.assertTrue(Path(one["HOME"], "sentinel").is_file())
             self.assertEqual(list(shared.iterdir()), [])
 
+    def test_embedded_opencode_audit_is_disabled_inside_the_private_installation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            environment = cell.cell_environment(directory)
+            cell.disable_opencode_npm_audit(environment)
+            self.assertEqual(list(directory.rglob("npmrc")), [], "no installation, no configuration")
+            modules = Path(environment["NPM_CONFIG_PREFIX"], *(() if os.name == "nt" else ("lib",)))
+            package = modules / "node_modules/opencode-ai"
+            (package / "bin").mkdir(parents=True)
+            cell.disable_opencode_npm_audit(environment)
+            configuration = package / ("bin/etc/npmrc" if os.name == "nt" else "etc/npmrc")
+            self.assertEqual(configuration.read_text(), "audit=false\n")
+
     def test_isolated_setup_still_removes_provider_credentials(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
