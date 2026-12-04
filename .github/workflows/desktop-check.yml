@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       model:
-        description: One model identifier (blank uses CANARY_MODEL, then qwen3.6)
+        description: One model identifier (blank uses CANARY_MODEL, then qwen4-35b-a3b)
         type: string
         default: ''
 
@@ -62,7 +62,7 @@ jobs:
         shell: bash
         env:
           SELECTED_APP: ${{ matrix.app }}
-          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen3.6' }}
+          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen4-35b-a3b' }}
         run: |
           set -euo pipefail
           unset NAN_API_KEY
@@ -74,7 +74,7 @@ jobs:
         shell: pwsh
         env:
           SELECTED_APP: ${{ matrix.app }}
-          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen3.6' }}
+          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen4-35b-a3b' }}
         run: |
           $ErrorActionPreference = 'Stop'
           Remove-Item Env:NAN_API_KEY -ErrorAction SilentlyContinue
@@ -85,7 +85,7 @@ jobs:
         shell: bash
         env:
           SELECTED_APP: ${{ matrix.app }}
-          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen3.6' }}
+          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen4-35b-a3b' }}
         run: |
           set -euo pipefail
           python3 canary/actions/desktop_install.py --manifest "$RUNNER_TEMP/desktop-frozen.json" \
@@ -98,7 +98,7 @@ jobs:
         shell: bash
         env:
           SELECTED_APP: ${{ matrix.app }}
-          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen3.6' }}
+          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen4-35b-a3b' }}
         run: |
           set -euo pipefail
           unset NAN_API_KEY
@@ -112,7 +112,7 @@ jobs:
         shell: pwsh
         env:
           SELECTED_APP: ${{ matrix.app }}
-          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen3.6' }}
+          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen4-35b-a3b' }}
         run: |
           $ErrorActionPreference = 'Stop'
           Remove-Item Env:NAN_API_KEY -ErrorAction SilentlyContinue
@@ -126,7 +126,7 @@ jobs:
           "checker=$($checker.Replace('\', '/'))" >> $env:GITHUB_OUTPUT
       - name: Run deterministic checks without credentials
         env:
-          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen3.6' }}
+          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen4-35b-a3b' }}
           CHECKER: ${{ steps.prepare-unix.outputs.checker || steps.prepare-windows.outputs.checker }}
           SELECTED_APP: ${{ matrix.app }}
         shell: bash
@@ -139,7 +139,7 @@ jobs:
       - name: Run bounded live checks with prepared executables
         if: inputs.live
         env:
-          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen3.6' }}
+          MODEL: ${{ inputs.model || vars.CANARY_MODEL || 'qwen4-35b-a3b' }}
           CHECKER: ${{ steps.prepare-unix.outputs.checker || steps.prepare-windows.outputs.checker }}
           SELECTED_APP: ${{ matrix.app }}
           NAN_API_KEY: ${{ secrets.NAN_API_KEY }}

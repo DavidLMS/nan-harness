@@ -3,7 +3,7 @@ use std::process::Command;
 #[test]
 #[ignore = "requires Claude Code, network access, and NAN_API_KEY"]
 fn claude_code_completes_a_real_read_tool_round_trip() {
-    assert_read_tool_round_trip("qwen3.6");
+    assert_read_tool_round_trip("qwen4-35b-a3b");
 }
 
 #[test]

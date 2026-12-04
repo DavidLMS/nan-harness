@@ -13,7 +13,7 @@ on:
         type: string
       model:
         description: Bounded model identifier
-        default: qwen3.6
+        default: qwen4-35b-a3b
         type: string
       mode:
         description: Live qualification or safe deterministic verification

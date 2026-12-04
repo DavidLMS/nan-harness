@@ -73,7 +73,7 @@ harness_version_file = "versions/$harness.txt"
 overall_timeout_seconds = $cell_timeout_seconds
 clone_timeout_seconds = 1800
 boot_timeout_seconds = 300
-$(if [ "$live" = true ]; then printf 'model = "qwen3.6"\n'; fi)
+$(if [ "$live" = true ]; then printf 'model = "qwen4-35b-a3b"\n'; fi)
 
 [nan_harness]
 version = "$nan_harness_version"

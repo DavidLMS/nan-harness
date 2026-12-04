@@ -20,7 +20,7 @@ async fn openclaw_completes_a_real_read_tool_round_trip() {
         [
             "openclaw",
             "--model",
-            "qwen3.6",
+            "qwen4-35b-a3b",
             "--",
             "agent",
             "--local",
@@ -63,7 +63,7 @@ async fn cline_completes_a_real_read_tool_round_trip() {
         [
             "cline",
             "--model",
-            "qwen3.6",
+            "qwen4-35b-a3b",
             "--",
             "--json",
             "--timeout",
@@ -98,7 +98,7 @@ async fn qwen_code_completes_a_real_read_tool_round_trip() {
         [
             "qwen",
             "--model",
-            "qwen3.6",
+            "qwen4-35b-a3b",
             "--",
             "--safe-mode",
             "--prompt",
@@ -143,7 +143,7 @@ async fn kimi_code_completes_a_real_read_tool_round_trip() {
         [
             "kimi",
             "--model",
-            "qwen3.6",
+            "qwen4-35b-a3b",
             "--",
             "--prompt",
             &prompt,
@@ -174,7 +174,7 @@ async fn aider_completes_a_real_edit_round_trip() {
         [
             "aider",
             "--model",
-            "qwen3.6",
+            "qwen4-35b-a3b",
             "--",
             "--message",
             "Replace the entire file content with exactly AIDER_LIVE_EDIT_OK.",
@@ -215,7 +215,7 @@ async fn goose_completes_a_real_tree_tool_round_trip() {
         [
             "goose",
             "--model",
-            "qwen3.6",
+            "qwen4-35b-a3b",
             "--",
             "run",
             "--no-profile",

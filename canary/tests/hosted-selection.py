@@ -54,7 +54,7 @@ class SelectionTests(unittest.TestCase):
         with patch.dict("os.environ", {"CANARY_MODEL": "configured-model"}):
             self.assertEqual(selection.resolve_model(), "configured-model")
             self.assertEqual(selection.resolve_model("selected-model"), "selected-model")
-        self.assertEqual(selection.resolve_model(configured=""), "qwen3.6")
+        self.assertEqual(selection.resolve_model(configured=""), "qwen4-35b-a3b")
         for value in (" ", "x\ny", "$(command)", "-option", "x" * 129):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 selection.resolve_model(value)

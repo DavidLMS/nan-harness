@@ -18,7 +18,7 @@ else
   export PATH="$original_home/.mimocode/bin:$original_home/.local/bin:$original_home/.kimi-code/bin:$original_home/.hermes/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 fi
 nan_command="${NAN_CANARY_NAN_COMMAND:-nanh}"
-model="${NAN_CANARY_MODEL:-qwen3.6}"
+model="${NAN_CANARY_MODEL:-qwen4-35b-a3b}"
 workspace="$(mktemp -d)"
 output=''
 stderr_output=''

@@ -19,7 +19,7 @@ pub(crate) async fn run(arguments: &SetupArgs) -> Result<(), SetupError> {
         .model
         .clone()
         .or_else(|| env::var("NAN_CANARY_MODEL").ok())
-        .unwrap_or_else(|| "qwen3.6".to_owned());
+        .unwrap_or_else(|| "qwen4-35b-a3b".to_owned());
     let api_key = Zeroizing::new(read_api_key()?);
     let models = discover_models(&arguments.provider_base_url, &api_key).await?;
     if !models.iter().any(|model| model == &required_model) {

@@ -27,7 +27,7 @@ SYSTEMS = tuple(PLATFORMS)
 # This is availability, not qualification: other Windows harnesses still need live evidence.
 WINDOWS_UNAVAILABLE = frozenset(("prime-agent", "fx"))
 WINDOWS_SKIP_REASON = "official-windows-distribution-unavailable"
-DEFAULT_MODEL = "qwen3.6"
+DEFAULT_MODEL = "qwen4-35b-a3b"
 MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}\Z")
 
 # Platforms whose evidence a harness must supply before its compatibility feed may

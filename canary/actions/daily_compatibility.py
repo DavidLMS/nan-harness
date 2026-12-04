@@ -14,7 +14,7 @@ import sys
 
 from daily_evidence import collect_release, pending, release_tags
 from release_gate import _asset_entries, digest
-from selection import CLI_HARNESSES, PLATFORM_ASSETS, PLATFORMS, supported_platforms
+from selection import CLI_HARNESSES, DEFAULT_MODEL, PLATFORM_ASSETS, PLATFORMS, supported_platforms
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -160,7 +160,7 @@ def prepare(args):
     recommended = json.loads(gh("api", f"repos/{args.repository}/releases/latest"))
     feed = read_feed(args.repository, "compatibility-v3.json", work)
     plan = {"repository": args.repository, "runId": args.run_id,
-            "workflowCommit": args.workflow_commit, "model": "qwen3.6",
+            "workflowCommit": args.workflow_commit, "model": DEFAULT_MODEL,
             "specSha256": digest(ROOT / "canary/actions/cell.py"),
             "startedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "releases": [], "cells": [], "results": []}

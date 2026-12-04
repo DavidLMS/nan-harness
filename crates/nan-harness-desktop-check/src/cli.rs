@@ -70,7 +70,7 @@ pub struct RunArgs {
     /// Never prompt; operations require --yes and interactive prerequisites become blocked.
     #[arg(long)]
     pub non_interactive: bool,
-    #[arg(long, default_value = "qwen3.6")]
+    #[arg(long, default_value = "qwen4-35b-a3b")]
     pub model: String,
     /// Write a sanitized report to this path, without overwriting existing files.
     #[arg(long)]

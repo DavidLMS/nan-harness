@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cell import CODEX_REASONING_EVIDENCE, CODEX_REASONING_DETAILS, HERMES_INSTALL_STAGES, WindowsJob, finish_stage, protect_private, stage_selected_helper
-from selection import WINDOWS_UNAVAILABLE, WINDOWS_SKIP_REASON
+from selection import DEFAULT_MODEL, WINDOWS_UNAVAILABLE, WINDOWS_SKIP_REASON
 
 HARNESSES = ("claude-code", "codex", "mimo-code", "zcode", "opencode", "hermes", "pi", "omp", "prime-agent",
              "deepseek-harness", "openclaw", "cline", "qwen-code", "kimi-code", "mistral-vibe", "aider", "goose", "fx")
@@ -1156,7 +1156,7 @@ def write_outputs(report, output):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__); parser.add_argument("--mode", choices=("deterministic", "live", "native-diagnostic"), default="deterministic")
-    parser.add_argument("--harnesses", default="all"); parser.add_argument("--model", default="qwen3.6")
+    parser.add_argument("--harnesses", default="all"); parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--expected-mimo-version", default="")
     parser.add_argument("--source-sha", "--source", dest="source", default=""); parser.add_argument("--python-version", default=PYTHON_VERSION); parser.add_argument("--binary", type=Path, required=True); parser.add_argument("--canary", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=Path("windows-canary-report")); parser.add_argument("--timeout", type=int, default=900)

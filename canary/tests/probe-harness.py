@@ -535,7 +535,7 @@ class ProbeHarnessTests(unittest.TestCase):
         result, marker = self.run_probe("claude-code", model=None, marker=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(marker.exists())
-        self.assertEqual((self.root / "models.log").read_text().strip(), "qwen3.6")
+        self.assertEqual((self.root / "models.log").read_text().strip(), "qwen4-35b-a3b")
 
     def test_cell_live_preserves_probe_stage_and_exit_status_without_mocks(self):
         cell_root = self.root / "cell"

@@ -137,7 +137,7 @@ reported as unsupported for the probe and remains installed unchanged.
 
 Each selected app gets three separate deterministic probes. Set `NAN_API_KEY`
 in the launching environment to add one live probe, using `--model` to override
-the default `qwen3.6`. The checker does not look up saved provider credentials.
+the default `qwen4-35b-a3b`. The checker does not look up saved provider credentials.
 Never place a key in command arguments or in a report. The real key stays in
 the probe's local provider boundary; nanh receives a random session token.
 

@@ -25,7 +25,7 @@ on:
       model:
         description: Bounded model identifier
         required: true
-        default: qwen3.6
+        default: qwen4-35b-a3b
         type: string
       source_sha:
         description: Optional lowercase 40-character source SHA (defaults to this dispatch SHA)

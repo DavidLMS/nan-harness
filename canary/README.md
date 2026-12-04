@@ -82,7 +82,7 @@ the published-binary conformance report.
 
 | Trigger | Platforms | Coverage |
 | --- | --- | --- |
-| Daily hosted | Linux/macOS ARM64 and Windows x64 | Pending upstream versions: clean install, doctor, deterministic conformance and live `qwen3.6`; partial feed publication by harness |
+| Daily hosted | Linux/macOS ARM64 and Windows x64 | Pending upstream versions: clean install, doctor, deterministic conformance and live `qwen4-35b-a3b`; partial feed publication by harness |
 | Hosted release gate | Linux/macOS ARM64 and Windows x64 | Automatic draft verification of 55 supported live cells; publication remains explicit |
 
 Compatibility evidence is release-scoped, with CLI schema v2 and unified CLI /
@@ -144,7 +144,7 @@ without those headers it waits 60, then 120 seconds. A requested wait above
 retries retain the sanitized failure and never substitute a version.
 Unresolved metadata and failed cells are retried on the next daily run. Each
 harness must pass installation, diagnosis, deterministic conformance and live
-`qwen3.6` on Linux, macOS and Windows; Prime Agent and FX remain unavailable on
+`qwen4-35b-a3b` on Linux, macOS and Windows; Prime Agent and FX remain unavailable on
 Windows. At most three cells run concurrently. Desktop apps are not selected.
 
 The aggregator binds reports to the run attempt, trusted workflow, exact release
@@ -318,7 +318,7 @@ export NAN_API_KEY='<existing-key>'
 cargo run --locked -p nan-harness-canary -- setup
 ```
 
-`setup` performs a real authenticated model discovery, requires `qwen3.6`,
+`setup` performs a real authenticated model discovery, requires `qwen4-35b-a3b`,
 checks the host tools, and copies the same API key into the
 `dev.nan-harness.canary` Keychain service for launchd. The item trusts only
 `/usr/bin/security`, so rebuilding the Rust runner does not trigger an access
