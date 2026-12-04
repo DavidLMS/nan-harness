@@ -60,7 +60,24 @@ function fixture(route={},subtreePolicy=true) {
     advance(value){clock=value;},
     proofs:()=>proofs,queries:()=>queries,disposed:()=>disposed};
 }
+// Run the passive wait on a virtual clock, replacing the turn at given times.
+async function settle(changes,{present=true,quietMs=1500,limitMs=5000}={}) {
+  let clock=0,turn;
+  const rebuild=()=>{const pair={},group={},button={};
+    turn={closest:selector=>selector==='[data-slot="aui_turn-pair"]'?pair:group,querySelectorAll:()=>[button]};};
+  rebuild();
+  const context=vm.createContext({module:{exports:{}},Date:{now:()=>clock},
+    document:{querySelectorAll:()=>present?[turn]:[]},
+    setTimeout:(callback,ms)=>{clock+=ms;while(changes.length&&changes[0]<=clock){changes.shift();rebuild();}callback();}});
+  vm.runInContext(helperSource,context);
+  return {settled:await context.module.exports.settleFailedTurn({quietMs,limitMs}),clock};
+}
 (async()=>{
+  assert.deepEqual(await settle([]),{settled:true,clock:1500});
+  assert.deepEqual(await settle([400]),{settled:true,clock:1900},'a late rebuild restarts the quiet period');
+  assert.deepEqual(await settle([400,1200]),{settled:true,clock:2700});
+  assert.deepEqual(await settle([1000,2000,3000,4000]),{settled:false,clock:5000});
+  assert.deepEqual(await settle([],{present:false}),{settled:false,clock:5000});
   const f=fixture(),replacement=f.replace();
   const result=await f.capability.ensure();
   assert.equal(result.state,'completed');assert.equal(result.button,replacement.button);

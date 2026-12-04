@@ -13,6 +13,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its own revision, so an incompatible PyPI release cannot break the check.
 - Check the Goose version served by its official install channel instead of
   GitHub's latest release, which can be published without CLI archives.
+- Wait for Hermes Desktop to finish rebuilding a failed turn before the
+  qualification check selects its Retry button.
 
 ## [0.1.38] - 2026-12-04
 

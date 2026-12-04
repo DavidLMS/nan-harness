@@ -22,7 +22,7 @@ async function trial(overrides, connectionOverrides = {}, scenario = null, quali
   let frames = 0;
   let fixtureDocument;
   let sampleCount = 0;
-  let retryHandles = 0, latestHandleSamples = 0;
+  let retryHandles = 0, latestHandleSamples = 0, settles = 0;
   let escapes = 0;
   let skips = 0;
   let onboardingVisible = (scenario?.startsWith('onboarding-') ?? false) || scenario === 'subtree-after-reveal';
@@ -341,6 +341,12 @@ async function trial(overrides, connectionOverrides = {}, scenario = null, quali
     } }; } }; },
     async evaluate(_callback, args) {
       if (_callback.name === 'sameDocument') return _callback(unwrap(args));
+      if (_callback.name === 'settleFailedTurn') {
+        assert.equal(scopeCaptures + retryHandles + clicks, 0, 'settling precedes every retained identity');
+        settles++;
+        if (scenario === 'settle-unavailable') throw new Error('PRIVATE_SYNTHETIC_VALUE');
+        return true;
+      }
       if (_callback.toString().includes('requestAnimationFrame')) return _callback();
       if (!args) return _callback.toString().includes('classList.contains') || _callback.toString().includes('openCommands') ? _callback() : true;
       assert.equal(args.prompt, request.prompt);
@@ -430,7 +436,7 @@ async function trial(overrides, connectionOverrides = {}, scenario = null, quali
   const facts = JSON.parse(output.get('/output'));
   if (qualify) {
     assert(!output.get('/output').includes(request.expectedMarker));
-    return { facts, submits, fills, clicks, keys, centers, frames, focuses, escapes, skips, retryHandles, subtreeStates, auxiliary: output.get('/output.front.json'), backend: output.get('/output.backend.json') };
+    return { facts, submits, fills, clicks, keys, centers, frames, focuses, escapes, skips, settles, retryHandles, subtreeStates, auxiliary: output.get('/output.front.json'), backend: output.get('/output.backend.json') };
   }
   assert.equal(facts.inputSubmitted, ['happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard'].includes(scenario));
   assert.equal(facts.responseVerified, ['happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard'].includes(scenario));
@@ -532,6 +538,11 @@ async function trial(overrides, connectionOverrides = {}, scenario = null, quali
   assert.equal(retry.keys, 0);
   assert.equal(retry.skips, 0);
   assert.equal(retry.focuses, 0);
+  assert.equal(retry.settles, 1);
+  assert.equal(tool.settles, 0, 'only Retry waits for a failed turn');
+  const unsettled = await trial(retryRequest, {}, 'settle-unavailable', true);
+  assert.equal(unsettled.facts.responseVerified, true, 'settling is advisory');
+  assert.equal(unsettled.clicks, 1);
   assert.equal(retry.facts.sendMechanism, 'pointer');
   assert.equal(retry.facts.retryPointStable, true);
   assert.equal(retry.facts.retryHitOwnedPoints, 9);

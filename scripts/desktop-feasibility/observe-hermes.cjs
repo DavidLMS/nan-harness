@@ -375,9 +375,16 @@ async function driveDom() {
   let retainedScope;
   let samplingRemountUsed = false;
   let retryDispatchStarted = false;
+  const subtreeSource = retryAction ? require('./hermes-retry-subtree.cjs') : null;
+  if (retryAction) {
+    const remaining = Math.max(0, deadline - Date.now());
+    try {
+      await page.evaluate(subtreeSource.settleFailedTurn,
+        { quietMs: Math.min(1500, remaining / 10), limitMs: Math.min(5000, remaining / 4) });
+    } catch { /* Settling is advisory; the scope proofs below still decide. */ }
+  }
   const settleDeadline = Math.min(deadline, Date.now() + 5000);
   if (retryAction) {
-    const subtreeSource = require('./hermes-retry-subtree.cjs');
     const subtreePolicy = subtreeSource.policy(process.platform, process.env, qualify, request.action);
     const scopeFailure = reason => { facts.retryScopeFailure = reason; return false; };
     const originalDocument = await page.evaluateHandle(() => document);

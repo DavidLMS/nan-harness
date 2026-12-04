@@ -12,6 +12,25 @@ function policy(platform,env,qualify,action) {
     &&env.GITHUB_ACTIONS==='true'&&env.RUNNER_ENVIRONMENT==='github-hosted'
     &&env.RUNNER_OS==='Windows'&&env.FEASIBILITY_HERMES_RETRY_SUBTREE_SOURCE===SOURCE;
 }
+// Standalone browser callback. Hermes can rebuild the failed turn shortly after
+// showing its error. Wait passively until that turn stops changing, BEFORE any
+// identity is retained. The result grants nothing: every later scope proof
+// still applies, including when the turn never settles within the limit.
+async function settleFailedTurn({quietMs,limitMs}) {
+  const started=Date.now();
+  let held=[],since=started;
+  while(Date.now()-started<limitMs) {
+    const alerts=[...document.querySelectorAll(
+      '[data-role="assistant"][data-slot="aui_assistant-message-root"] [role="alert"]')];
+    const nodes=alerts.flatMap(alert=>[alert,alert.closest('[data-slot="aui_turn-pair"]'),
+      alert.closest('[data-slot="aui_message-group"]'),...alert.querySelectorAll('button')]);
+    if(nodes.length===0||nodes.length!==held.length||nodes.some((node,index)=>node!==held[index])) {
+      held=nodes;since=Date.now();
+    }else if(Date.now()-since>=quietMs)return true;
+    await new Promise(resolve=>setTimeout(resolve,Math.min(50,quietMs)));
+  }
+  return false;
+}
 // Standalone browser callback. The original ready tuple remains authoritative
 // when this narrow frozen-source policy cannot establish its extra anchors.
 function captureInitialScope(alert,input) {
@@ -192,4 +211,4 @@ function create({page,scope,owned,deadline,claim,publish,now=Date.now,
     }
   }};
 }
-module.exports={policy,captureInitialScope,inspectSubtree,observeScopeRefusal,create};
+module.exports={policy,settleFailedTurn,captureInitialScope,inspectSubtree,observeScopeRefusal,create};
