@@ -8,15 +8,19 @@ use std::time::Duration;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 pub(crate) fn run(arguments: &[&str]) -> Output {
+    let directory = tempfile::tempdir().expect("temporary directory should be created");
     Command::new(env!("CARGO_BIN_EXE_nan-harness"))
         .args(arguments)
+        .env("NAN_HARNESS_CONFIG_DIR", directory.path())
         .output()
         .expect("nan-harness should start")
 }
 
 pub(crate) fn run_alias(arguments: &[&str]) -> Output {
+    let directory = tempfile::tempdir().expect("temporary directory should be created");
     Command::new(env!("CARGO_BIN_EXE_nanh"))
         .args(arguments)
+        .env("NAN_HARNESS_CONFIG_DIR", directory.path())
         .output()
         .expect("nanh alias should start")
 }
