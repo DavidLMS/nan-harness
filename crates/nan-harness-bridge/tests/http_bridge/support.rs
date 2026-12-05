@@ -71,6 +71,14 @@ pub(super) async fn start_servers() -> TestServers {
 }
 
 pub(super) async fn start_servers_with_default(default_model: &str) -> TestServers {
+    start_servers_with_options(default_model, true).await
+}
+
+pub(super) async fn start_servers_without_search() -> TestServers {
+    start_servers_with_options("qwen3.6", false).await
+}
+
+async fn start_servers_with_options(default_model: &str, web_search_enabled: bool) -> TestServers {
     let state = FakeNanState::default();
     let upstream_listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -111,11 +119,11 @@ pub(super) async fn start_servers_with_default(default_model: &str) -> TestServe
             .expect("model catalog should build"),
             provider_api_key: Arc::new(SecretValue::new(PROVIDER_API_KEY).expect("provider key")),
             session_token: Arc::new(SecretValue::new(SESSION_TOKEN).expect("session token")),
-            web_search_enabled: true,
-            search_config: Some(
+            web_search_enabled,
+            search_config: web_search_enabled.then(|| {
                 SearxngConfig::local(&format!("http://{upstream_address}/v1"))
-                    .expect("search endpoint should validate"),
-            ),
+                    .expect("search endpoint should validate")
+            }),
             auto_mode_traces: false,
             session_max_tokens: None,
         },

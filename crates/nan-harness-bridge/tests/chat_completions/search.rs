@@ -94,6 +94,14 @@ async fn chat_bridge_serves_anthropic_search_for_native_search_providers() {
         .send()
         .await
         .expect("disabled native search request should complete");
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response
+        .json::<Value>()
+        .await
+        .expect("disabled native search JSON");
+    assert_eq!(
+        body["content"][1]["content"],
+        json!({"type": "web_search_tool_result_error", "error_code": "unavailable"})
+    );
     disabled.shutdown().await;
 }

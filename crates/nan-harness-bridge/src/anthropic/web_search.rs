@@ -42,11 +42,28 @@ pub(crate) async fn execute(
         Ok(results) => SearchOutcome::Success(results),
         Err(error) => SearchOutcome::Error(error_code(&error)),
     };
+    respond(&invocation.query, invocation.stream, &outcome, model)
+}
 
-    if invocation.stream {
-        streaming_response(&invocation.query, &outcome, model)
+/// Answers a native web search when this launch does not manage search, for
+/// example because the user configured their own search integration. Claude
+/// Code reads an HTTP error here as a problem with the selected model; a tool
+/// result error tells it that search is unavailable and leaves the model free
+/// to use another tool.
+pub(crate) fn unavailable(invocation: &WebSearchInvocation, model: &str) -> Response {
+    respond(
+        &invocation.query,
+        invocation.stream,
+        &SearchOutcome::Error("unavailable"),
+        model,
+    )
+}
+
+fn respond(query: &str, stream: bool, outcome: &SearchOutcome, model: &str) -> Response {
+    if stream {
+        streaming_response(query, outcome, model)
     } else {
-        json_response(&invocation.query, &outcome, model)
+        json_response(query, outcome, model)
     }
 }
 

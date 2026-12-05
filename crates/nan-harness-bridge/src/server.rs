@@ -163,7 +163,7 @@ async fn messages(
         let reasoning = model.reasoning();
         if let Some(invocation) = request::web_search_invocation(&request)? {
             if !state.web_search_enabled {
-                return Err(ApiError::SearchDisabled);
+                return Ok(web_search::unavailable(&invocation, &client_model));
             }
             return Ok(
                 web_search::execute(state.search_client.as_ref(), invocation, &client_model).await,

@@ -47,13 +47,16 @@ async fn messages_search(
     if !is_authorized(&headers, &state.session_token) {
         return Err(ApiError::Unauthorized);
     }
-    if !state.web_search_enabled {
-        return Err(ApiError::SearchDisabled);
-    }
     let request: anthropic_request::MessagesRequest = serde_json::from_slice(&body)
         .map_err(|error| ApiError::InvalidRequest(format!("invalid JSON body: {error}")))?;
     let invocation =
         anthropic_request::web_search_invocation(&request)?.ok_or(ApiError::SearchDisabled)?;
+    if !state.web_search_enabled {
+        return Ok(anthropic_web_search::unavailable(
+            &invocation,
+            request.model(),
+        ));
+    }
     Ok(
         anthropic_web_search::execute(state.search_client.as_ref(), invocation, request.model())
             .await,

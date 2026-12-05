@@ -9,6 +9,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Report Claude Code's built-in web search as unavailable when nan-harness does
+  not manage search for the launch, for example because you use your own search
+  integration. It no longer shows a misleading error about the selected model.
 - Build Hermes Desktop for qualification with the dependency versions locked by
   its own revision, so an incompatible PyPI release cannot break the check.
 - Check the Goose version served by its official install channel instead of
