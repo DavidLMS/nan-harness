@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-/// Reasoning effort values accepted by models with an effort-based policy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Reasoning effort values accepted by models with an effort-based policy,
+/// ordered from weakest to strongest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReasoningEffort {
     Low,
@@ -55,6 +56,18 @@ impl SupportedReasoningEfforts {
     pub fn iter(self) -> impl Iterator<Item = ReasoningEffort> {
         self.into_iter()
     }
+
+    /// Returns `requested` when supported; otherwise the weakest stronger
+    /// level, or the strongest level when none is stronger. NaN applies an
+    /// unsupported level the same way (GLM 5.4 runs medium as high).
+    #[must_use]
+    pub fn nearest(self, requested: ReasoningEffort) -> ReasoningEffort {
+        self.iter()
+            .filter(|effort| *effort >= requested)
+            .min()
+            .or_else(|| self.iter().max())
+            .unwrap_or(requested)
+    }
 }
 
 impl IntoIterator for SupportedReasoningEfforts {
@@ -102,6 +115,19 @@ pub enum ReasoningHint {
     Medium,
     High,
     ExtraHigh,
+}
+
+impl ReasoningHint {
+    /// The effort level this hint asks for, or `None` when it disables reasoning.
+    const fn effort(self) -> Option<ReasoningEffort> {
+        match self {
+            Self::Disabled => None,
+            Self::Low => Some(ReasoningEffort::Low),
+            Self::Medium => Some(ReasoningEffort::Medium),
+            Self::High => Some(ReasoningEffort::High),
+            Self::ExtraHigh => Some(ReasoningEffort::Max),
+        }
+    }
 }
 
 /// A model's declared reasoning control contract.
@@ -171,6 +197,7 @@ impl ReasoningPolicy {
     }
 
     /// Resolves a harness preference into a control supported by this model.
+    /// An unsupported effort level resolves to the nearest supported one.
     #[must_use]
     pub fn resolve_hint(self, hint: ReasoningHint) -> Option<ReasoningSelection> {
         let selection = match self {
@@ -181,18 +208,9 @@ impl ReasoningPolicy {
                 | ReasoningHint::High
                 | ReasoningHint::ExtraHigh => ReasoningSelection::Toggle(true),
             },
-            Self::Effort { supported, .. } => match hint {
-                ReasoningHint::Disabled => ReasoningSelection::Toggle(false),
-                ReasoningHint::Low => ReasoningSelection::Effort(ReasoningEffort::Low),
-                ReasoningHint::Medium => ReasoningSelection::Effort(ReasoningEffort::Medium),
-                ReasoningHint::High => ReasoningSelection::Effort(ReasoningEffort::High),
-                ReasoningHint::ExtraHigh => {
-                    ReasoningSelection::Effort(if supported.contains(&ReasoningEffort::Max) {
-                        ReasoningEffort::Max
-                    } else {
-                        ReasoningEffort::High
-                    })
-                }
+            Self::Effort { supported, .. } => match hint.effort() {
+                None => ReasoningSelection::Toggle(false),
+                Some(requested) => ReasoningSelection::Effort(supported.nearest(requested)),
             },
             Self::AlwaysOn => match hint {
                 ReasoningHint::Disabled => return None,

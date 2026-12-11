@@ -352,6 +352,13 @@ mod tests {
         assert_eq!(glm53_body["reasoning_effort"], "medium");
         assert!(apply_reasoning(&mut glm53_body, &glm53, "none").is_err());
 
+        // NaN runs GLM 5.4 medium as high, so the gateway forwards that level.
+        let glm54 = nan_harness_core::coding_model_profile("glm5.4").expect("known model");
+        let mut glm54_body = json!({});
+        apply_reasoning(&mut glm54_body, &glm54, "medium")
+            .expect("medium should resolve to a supported level");
+        assert_eq!(glm54_body["reasoning_effort"], "high");
+
         let mut future_effort = glm53.clone();
         future_effort.id = "future-effort-model".to_owned();
         let mut future_effort_body = json!({});

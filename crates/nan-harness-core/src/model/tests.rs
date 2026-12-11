@@ -1,7 +1,8 @@
 use super::{
     GENERIC_CODING_MODEL_DESCRIPTION, GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS, KNOWN_CODING_MODELS,
     ProfileSource, ReasoningEffort, ReasoningHint, ReasoningParameter, ReasoningPolicy,
-    ReasoningSelection, coding_model_profile, coding_models_from_provider_ids, known_coding_model,
+    ReasoningSelection, SupportedReasoningEfforts, coding_model_profile,
+    coding_models_from_provider_ids, known_coding_model,
 };
 use std::collections::BTreeSet;
 
@@ -73,7 +74,7 @@ fn bundled_reasoning_policies_are_explicit_model_metadata() {
         assert_eq!(
             known_coding_model(id).unwrap().reasoning,
             ReasoningPolicy::Effort {
-                supported: super::reasoning::SupportedReasoningEfforts::ALL,
+                supported: SupportedReasoningEfforts::ALL,
                 default: ReasoningEffort::High,
                 supports_disabled: true,
             }
@@ -83,7 +84,7 @@ fn bundled_reasoning_policies_are_explicit_model_metadata() {
         assert_eq!(
             known_coding_model(id).unwrap().reasoning,
             ReasoningPolicy::Effort {
-                supported: super::reasoning::SupportedReasoningEfforts::ALL,
+                supported: SupportedReasoningEfforts::ALL,
                 default: ReasoningEffort::Medium,
                 supports_disabled: false,
             }
@@ -104,7 +105,7 @@ fn bundled_reasoning_policies_are_explicit_model_metadata() {
     assert_eq!(
         known_coding_model("glm5.4").unwrap().reasoning,
         ReasoningPolicy::Effort {
-            supported: super::reasoning::SupportedReasoningEfforts::LOW_HIGH_MAX,
+            supported: SupportedReasoningEfforts::LOW_HIGH_MAX,
             default: ReasoningEffort::High,
             supports_disabled: false,
         }
@@ -113,7 +114,7 @@ fn bundled_reasoning_policies_are_explicit_model_metadata() {
         assert_eq!(
             known_coding_model(id).unwrap().reasoning,
             ReasoningPolicy::Effort {
-                supported: super::reasoning::SupportedReasoningEfforts::ALL,
+                supported: SupportedReasoningEfforts::ALL,
                 default: ReasoningEffort::High,
                 supports_disabled: true,
             }
@@ -298,7 +299,10 @@ fn reasoning_hints_resolve_against_model_capabilities() {
 
     let effort = known_coding_model("glm5.4").expect("known model").reasoning;
     assert_eq!(effort.resolve_hint(ReasoningHint::Disabled), None);
-    assert_eq!(effort.resolve_hint(ReasoningHint::Medium), None);
+    assert_eq!(
+        effort.resolve_hint(ReasoningHint::Medium),
+        Some(ReasoningSelection::Effort(ReasoningEffort::High))
+    );
     assert_eq!(
         effort.resolve_hint(ReasoningHint::High),
         Some(ReasoningSelection::Effort(ReasoningEffort::High))
@@ -324,6 +328,45 @@ fn reasoning_hints_resolve_against_model_capabilities() {
         ReasoningPolicy::Unknown.resolve_hint(ReasoningHint::Medium),
         Some(ReasoningSelection::Auto)
     );
+}
+
+#[test]
+fn unsupported_effort_hints_resolve_to_the_nearest_supported_level() {
+    use ReasoningEffort::{High, Low, Max, Medium};
+    let effort = |supported| ReasoningPolicy::Effort {
+        supported,
+        default: High,
+        supports_disabled: false,
+    };
+    let resolve = |policy: ReasoningPolicy, hint| match policy.resolve_hint(hint) {
+        Some(ReasoningSelection::Effort(effort)) => effort,
+        other => panic!("{hint:?} resolved to {other:?}"),
+    };
+    let hints = [
+        ReasoningHint::Low,
+        ReasoningHint::Medium,
+        ReasoningHint::High,
+        ReasoningHint::ExtraHigh,
+    ];
+    let expected = |levels: [ReasoningEffort; 4]| hints.into_iter().zip(levels);
+
+    // NaN runs GLM medium as high; the bridge must forward the same level.
+    let glm = known_coding_model("glm5.4")
+        .expect("GLM 5.4 profile")
+        .reasoning;
+    for (hint, level) in expected([Low, High, High, Max]) {
+        assert_eq!(resolve(glm, hint), level, "glm5.4 {hint:?}");
+    }
+    // Sets that contain the requested level keep it unchanged.
+    for (hint, level) in expected([Low, Medium, High, Max]) {
+        assert_eq!(resolve(effort(SupportedReasoningEfforts::ALL), hint), level);
+    }
+    for (hint, level) in expected([Low, Medium, High, High]) {
+        assert_eq!(
+            resolve(effort(SupportedReasoningEfforts::STANDARD), hint),
+            level
+        );
+    }
 }
 
 #[test]
@@ -393,9 +436,7 @@ fn effort_policy_loads_legacy_state_and_round_trips_new_controls() {
         Some(ReasoningSelection::Effort(ReasoningEffort::Max))
     );
     for values in [serde_json::json!([]), serde_json::json!(["low", "low"])] {
-        assert!(
-            serde_json::from_value::<super::reasoning::SupportedReasoningEfforts>(values).is_err()
-        );
+        assert!(serde_json::from_value::<SupportedReasoningEfforts>(values).is_err());
     }
 }
 

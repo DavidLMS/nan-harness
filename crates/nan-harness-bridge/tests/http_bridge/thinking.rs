@@ -214,3 +214,23 @@ async fn bridge_preserves_graded_effort_off_and_automatic_defaults() {
     }
     servers.shutdown().await;
 }
+
+#[tokio::test]
+async fn bridge_forwards_unsupported_glm5_4_medium_effort_as_high() {
+    // NaN runs GLM 5.4 medium as high; Claude Code's /effort medium must not fail.
+    let servers = start_servers().await;
+    for (effort, expected) in [("low", "low"), ("medium", "high"), ("max", "max")] {
+        let request = json!({
+            "model": "anthropic/nan/glm5.4", "max_tokens": 2048,
+            "thinking": {"type": "adaptive"}, "output_config": {"effort": effort},
+            "messages": [{"role": "user", "content": "think"}]
+        });
+        let response = post_messages(&servers, "/v1/messages", &request).await;
+        assert_eq!(response.status(), StatusCode::OK, "{effort}");
+        let requests = servers.state.requests.lock().unwrap();
+        let body = requests.last().unwrap();
+        assert_eq!(body["model"], "glm5.4");
+        assert_eq!(body["reasoning_effort"], expected, "{effort}");
+    }
+    servers.shutdown().await;
+}
