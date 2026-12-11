@@ -9,6 +9,7 @@ use crate::anthropic::{request as anthropic_request, web_search as anthropic_web
 use crate::auth::is_authorized;
 use crate::error::{ApiError, BridgeError};
 use crate::search_http;
+use crate::upstream::{chat_to_responses, inference_api};
 use crate::usage::SharedUsage;
 use axum::Router;
 use axum::body::{Body, Bytes};
@@ -16,6 +17,7 @@ use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, Request};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use nan_harness_core::InferenceApi;
 use serde_json::Value;
 
 const MODELS_PATH: &str = "/v1/models";
@@ -23,6 +25,7 @@ const CHAT_PATH: &str = "/v1/chat/completions";
 const MESSAGES_PATH: &str = "/v1/messages";
 const UPSTREAM_MODELS_PATH: &str = "/models";
 const UPSTREAM_CHAT_PATH: &str = "/chat/completions";
+const UPSTREAM_RESPONSES_PATH: &str = "/responses";
 
 pub(crate) fn router(
     config: ChatCompletionsBridgeConfig,
@@ -106,6 +109,7 @@ async fn models(State(state): State<AppState>, request: Request<Body>) -> Respon
         ProxyOptions {
             path: UPSTREAM_MODELS_PATH,
             filter_model_catalog: true,
+            api: InferenceApi::ChatCompletions,
         },
     )
     .await
@@ -128,6 +132,14 @@ async fn chat_completions(State(state): State<AppState>, request: Request<Body>)
         Ok(prepared) => prepared,
         Err(error) => return error.into_response(),
     };
+    let api = inference_api(prepared.requested_model_id.as_deref());
+    let (path, provider_body) = match api {
+        InferenceApi::ChatCompletions => (UPSTREAM_CHAT_PATH, prepared.body),
+        InferenceApi::Responses => match responses_body(&prepared.body) {
+            Ok(provider_body) => (UPSTREAM_RESPONSES_PATH, provider_body),
+            Err(error) => return error.into_response(),
+        },
+    };
     let usage_model_id = prepared
         .requested_model_id
         .unwrap_or_else(|| state.fallback_model_id.clone());
@@ -135,13 +147,24 @@ async fn chat_completions(State(state): State<AppState>, request: Request<Body>)
         state,
         parts,
         body,
-        prepared.body,
+        provider_body,
         prepared.streaming,
         Some(usage_model_id),
         ProxyOptions {
-            path: UPSTREAM_CHAT_PATH,
+            path,
             filter_model_catalog: false,
+            api,
         },
     )
     .await
+}
+
+/// NaN serves some models only through `/v1/responses`. Their Chat request is
+/// translated here; the proxy converts the answer back to Chat Completions.
+fn responses_body(chat_body: &[u8]) -> Result<Bytes, ApiError> {
+    let chat: Value = serde_json::from_slice(chat_body)
+        .map_err(|error| ApiError::InvalidRequest(format!("invalid JSON body: {error}")))?;
+    serde_json::to_vec(&chat_to_responses(&chat)?)
+        .map(Bytes::from)
+        .map_err(|error| ApiError::InvalidRequest(format!("could not encode JSON body: {error}")))
 }

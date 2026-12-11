@@ -3,7 +3,9 @@ use super::usage_observer::UsageObserver;
 use crate::diagnostics::BridgeDiagnostic;
 use crate::error::{ApiError, UpstreamTimeoutPhase};
 use crate::timeouts::INITIAL_RESPONSE_TIMEOUT;
-use crate::upstream::{RetryLease, SendBudget, UpstreamAttempt};
+use crate::upstream::{
+    RetryLease, SendBudget, UpstreamAttempt, responses_json_to_chat_json, transcode_responses_sse,
+};
 use crate::upstream_capture::capture_harness_response;
 use crate::usage::{RequestUsageGuard, SharedUsage};
 use crate::{BridgeEndpoint, DiagnosticSender};
@@ -11,23 +13,28 @@ use async_stream::stream;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderName, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use futures_util::StreamExt;
+use futures_util::stream::BoxStream;
+use futures_util::{Stream, StreamExt};
 use nan_harness_coordinator::{
     AttemptOutcome, CaptureLeg, CaptureRequest, EndpointKind, RequestLease, TokenUsage,
 };
-use nan_harness_core::is_known_non_coding_model;
+use nan_harness_core::{InferenceApi, is_known_non_coding_model};
 use serde_json::Value;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 pub(super) const MAX_REQUEST_BYTES: usize = 32 * 1024 * 1024;
 const MAX_MODELS_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_RESPONSES_JSON_BYTES: usize = 32 * 1024 * 1024;
 const COORDINATOR_WAIT_BUDGET: Duration = Duration::from_secs(90);
 const MAX_ATTEMPTS: u8 = 3;
 
 pub(super) struct ProxyOptions<'a> {
     pub(super) path: &'a str,
     pub(super) filter_model_catalog: bool,
+    /// NaN's endpoint for the request. Responses answers are converted back
+    /// to Chat Completions before usage observation and the client see them.
+    pub(super) api: InferenceApi,
 }
 
 pub(super) async fn proxy_with_reqwest_body(
@@ -90,11 +97,15 @@ pub(super) async fn proxy_with_reqwest_body(
             response,
             lease,
             capture,
-            streaming,
+            ResponseShape {
+                streaming,
+                api: options.api,
+            },
             usage_model_id,
             &state.usage,
             &state.diagnostics,
         )
+        .await
     };
     capture_harness_response(response, response_capture)
 }
@@ -232,18 +243,56 @@ async fn response_to_filtered_model_catalog(
         .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
 }
 
-fn response_to_axum(
+#[derive(Clone, Copy)]
+struct ResponseShape {
+    streaming: bool,
+    api: InferenceApi,
+}
+
+async fn response_to_axum(
     response: reqwest::Response,
     mut lease: Option<RequestLease>,
     capture: Option<CaptureRequest>,
-    streaming: bool,
+    shape: ResponseShape,
     usage_model_id: Option<String>,
     usage: &SharedUsage,
     diagnostics: &DiagnosticSender,
 ) -> Response {
     let status = response.status();
     let headers = response.headers().clone();
-    let source = response.bytes_stream();
+    let provider_capture = capture.clone();
+    let provider = response.bytes_stream().map(move |item| {
+        if let Ok(chunk) = &item {
+            record_capture(
+                provider_capture.as_ref(),
+                CaptureLeg::ProviderResponse,
+                chunk,
+            );
+        }
+        item.map_err(ApiError::UpstreamTransport)
+    });
+    let streaming = shape.streaming;
+    let source = match shape.api {
+        InferenceApi::ChatCompletions => provider.boxed(),
+        InferenceApi::Responses => {
+            match responses_source(provider, status, streaming, usage_model_id.as_deref()).await {
+                Ok((source, provider_error)) => {
+                    if let Some(diagnostic) = provider_error {
+                        let _ = diagnostics.send(diagnostic);
+                    }
+                    source
+                }
+                Err(error) => {
+                    observe(&mut lease, body_failure_outcome(&error), None).await;
+                    let _ = diagnostics.send(BridgeDiagnostic::from_api_error(
+                        &error,
+                        BridgeEndpoint::Messages,
+                    ));
+                    return error.into_response();
+                }
+            }
+        }
+    };
     let usage = usage.clone();
     let diagnostics = diagnostics.clone();
     let guard = usage_model_id
@@ -255,14 +304,13 @@ fn response_to_axum(
         while let Some(item) = source.next().await {
             match item {
                 Ok(chunk) => {
-                    record_capture(capture.as_ref(), CaptureLeg::ProviderResponse, &chunk);
                     observer.observe(&chunk);
                     yield Ok::<Bytes, std::io::Error>(chunk);
                 }
                 Err(error) => {
-                    observe(&mut lease, AttemptOutcome::Transport, None).await;
+                    observe(&mut lease, body_failure_outcome(&error), None).await;
                     let _ = diagnostics.send(BridgeDiagnostic::from_api_error(
-                        &ApiError::UpstreamTransport(error),
+                        &error,
                         BridgeEndpoint::Messages,
                     ));
                     yield Err(std::io::Error::other("upstream response body failed"));
@@ -291,6 +339,66 @@ fn response_to_axum(
     builder
         .body(Body::from_stream(body))
         .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
+}
+
+type ProxySource = BoxStream<'static, Result<Bytes, ApiError>>;
+
+/// Converts a Responses answer into the Chat Completions body the client
+/// asked for. NaN's error envelope is already Chat-shaped and passes through,
+/// but it is also reported like the other bridges report provider statuses,
+/// so failures such as HTTP 402 quota exhaustion stay classifiable.
+async fn responses_source(
+    provider: impl Stream<Item = Result<Bytes, ApiError>> + Send + 'static,
+    status: StatusCode,
+    streaming: bool,
+    model: Option<&str>,
+) -> Result<(ProxySource, Option<BridgeDiagnostic>), ApiError> {
+    if status.is_success() && streaming {
+        return Ok((transcode_responses_sse(provider).boxed(), None));
+    }
+    let payload = read_responses_body(provider).await?;
+    if !status.is_success() {
+        let error =
+            ApiError::from_provider_response(status, &String::from_utf8_lossy(&payload), model);
+        let mut diagnostic = BridgeDiagnostic::from_api_error(&error, BridgeEndpoint::Messages);
+        diagnostic.model_id = model.map(ToOwned::to_owned);
+        return Ok((single_chunk(Bytes::from(payload)), Some(diagnostic)));
+    }
+    let response = serde_json::from_slice(&payload)
+        .map_err(|error| ApiError::InvalidUpstream(error.to_string()))?;
+    let chat = serde_json::to_vec(&responses_json_to_chat_json(&response)?)
+        .map_err(|error| ApiError::InvalidUpstream(error.to_string()))?;
+    Ok((single_chunk(Bytes::from(chat)), None))
+}
+
+async fn read_responses_body(
+    source: impl Stream<Item = Result<Bytes, ApiError>>,
+) -> Result<Vec<u8>, ApiError> {
+    futures_util::pin_mut!(source);
+    let mut payload = Vec::new();
+    while let Some(chunk) = source.next().await {
+        let chunk = chunk?;
+        if chunk.len() > MAX_RESPONSES_JSON_BYTES.saturating_sub(payload.len()) {
+            return Err(ApiError::InvalidUpstream(
+                "Responses body exceeds the bridge limit".to_owned(),
+            ));
+        }
+        payload.extend_from_slice(&chunk);
+    }
+    Ok(payload)
+}
+
+fn single_chunk(chunk: Bytes) -> ProxySource {
+    futures_util::stream::once(async { Ok(chunk) }).boxed()
+}
+
+const fn body_failure_outcome(error: &ApiError) -> AttemptOutcome {
+    match error {
+        ApiError::UpstreamTransport(_) => AttemptOutcome::Transport,
+        ApiError::UpstreamTimeout(_) => AttemptOutcome::Timeout,
+        ApiError::ServerOverloaded(..) => AttemptOutcome::ServerError,
+        _ => AttemptOutcome::InvalidResponse,
+    }
 }
 
 fn record_capture(capture: Option<&CaptureRequest>, leg: CaptureLeg, payload: &[u8]) {
