@@ -151,12 +151,14 @@ async fn messages(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     let diagnostics = state.diagnostics.clone();
+    let mut sent_model = None;
     let result: Result<Response, ApiError> = async {
         authorize(&headers, &state)?;
         let request = parse_request(&body)?;
         let client_model = request.model().to_owned();
         let model = resolve_model(&state, &client_model)?;
         let provider_model = model.provider_id().to_owned();
+        sent_model = Some(provider_model.clone());
         let response_model = model.gateway_id().to_owned();
         let max_output_tokens = model.max_output_tokens();
         let reasoning = model.reasoning();
@@ -229,7 +231,15 @@ async fn messages(
         Ok(capture_harness_response(response, capture))
     }
     .await;
-    emit_diagnostic(&diagnostics, &result, BridgeEndpoint::Messages);
+    if let Err(error) = &result {
+        // Name the provider model, as the Responses bridge does, so failures
+        // such as HTTP 402 quota exhaustion can be attributed to it.
+        let mut diagnostic = BridgeDiagnostic::from_api_error(error, BridgeEndpoint::Messages);
+        if diagnostic.model_id.is_none() {
+            diagnostic.model_id = sent_model;
+        }
+        let _ = diagnostics.send(diagnostic);
+    }
     result
 }
 

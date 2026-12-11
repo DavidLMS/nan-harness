@@ -240,3 +240,41 @@ async fn chat_models_keep_using_chat_completions() {
     assert_eq!(chat[0]["tools"][0]["function"]["name"], "read_file");
     servers.shutdown().await;
 }
+
+#[tokio::test]
+async fn gpt_quota_error_names_the_provider_model() {
+    let mut servers = Servers::start([ResponsesTurn::HttpError(ResponsesHttpError {
+        status: 402,
+        error_type: "insufficient_quota".to_owned(),
+        message: "synthetic quota exhausted".to_owned(),
+        param: None,
+        code: "402".to_owned(),
+    })])
+    .await;
+    let mut diagnostics = servers.bridge.take_diagnostics();
+
+    let response = servers
+        .post(&json!({
+            "model": GPT_GATEWAY_ID,
+            "max_tokens": 1_024,
+            "stream": true,
+            "messages": [{"role": "user", "content": "hello"}]
+        }))
+        .await;
+
+    // The Anthropic error mapping is unchanged; the diagnostic keeps NaN's status.
+    assert!(response.status().is_client_error());
+    let diagnostic = diagnostics.recv().await.expect("quota diagnostic");
+    assert_eq!(
+        diagnostic.reason,
+        nan_harness_bridge::BridgeDiagnosticReason::UpstreamStatus
+    );
+    assert_eq!(
+        diagnostic.endpoint,
+        nan_harness_bridge::BridgeEndpoint::Messages
+    );
+    assert_eq!(diagnostic.http_status, Some(402));
+    assert_eq!(diagnostic.model_id.as_deref(), Some(GPT));
+    assert!(diagnostics.try_recv().is_err());
+    servers.shutdown().await;
+}

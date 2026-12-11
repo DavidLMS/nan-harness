@@ -13,6 +13,7 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 
 const GPT: &str = "gpt-6.1-sol";
+const GPT_TERRA: &str = "gpt-6.1-terra";
 const FINAL_MARKER: &str = "GPT_CODEX_FINAL";
 const SESSION_TOKEN: &str = "local-session-token";
 
@@ -38,7 +39,7 @@ impl Servers {
                 launch_id: "responses_gpt_test".to_owned(),
                 provider_base_url: provider.base_url().to_owned(),
                 models: CodexModelCatalog::from_provider_ids(
-                    ["qwen3.6".to_owned(), GPT.to_owned()],
+                    ["qwen3.6".to_owned(), GPT.to_owned(), GPT_TERRA.to_owned()],
                     GPT,
                 )
                 .expect("model catalog should build"),
@@ -202,5 +203,38 @@ async fn chat_models_keep_using_chat_completions() {
     assert_eq!(chat.len(), 1);
     assert_eq!(chat[0]["model"], "qwen3.6");
     assert_eq!(chat[0]["tools"][0]["function"]["name"], "read_file");
+    servers.shutdown().await;
+}
+
+#[tokio::test]
+async fn gpt_quota_error_names_the_provider_model() {
+    let mut servers = Servers::start([ResponsesTurn::HttpError(ResponsesHttpError {
+        status: 402,
+        error_type: "insufficient_quota".to_owned(),
+        message: "synthetic quota exhausted".to_owned(),
+        param: None,
+        code: "402".to_owned(),
+    })])
+    .await;
+    let mut diagnostics = servers.bridge.take_diagnostics();
+
+    let response = servers
+        .post(&codex_request(GPT_TERRA, &json!([user_message("hello")])))
+        .await;
+    let body = response.text().await.expect("failure stream");
+
+    assert!(body.contains("event: response.failed"), "{body}");
+    let diagnostic = diagnostics.recv().await.expect("quota diagnostic");
+    assert_eq!(
+        diagnostic.reason,
+        nan_harness_bridge::BridgeDiagnosticReason::UpstreamStatus
+    );
+    assert_eq!(
+        diagnostic.endpoint,
+        nan_harness_bridge::BridgeEndpoint::Responses
+    );
+    assert_eq!(diagnostic.http_status, Some(402));
+    assert_eq!(diagnostic.model_id.as_deref(), Some(GPT_TERRA));
+    assert!(diagnostics.try_recv().is_err());
     servers.shutdown().await;
 }

@@ -301,8 +301,13 @@ async fn gpt_quota_error_is_reported_like_the_other_bridges() {
         diagnostic.reason,
         nan_harness_bridge::BridgeDiagnosticReason::UpstreamStatus
     );
+    assert_eq!(
+        diagnostic.endpoint,
+        nan_harness_bridge::BridgeEndpoint::Messages
+    );
     assert_eq!(diagnostic.http_status, Some(402));
     assert_eq!(diagnostic.model_id.as_deref(), Some(GPT));
+    assert!(diagnostics.try_recv().is_err());
     assert_eq!(servers.provider.responses_requests().len(), 1);
     servers.shutdown().await;
 }
