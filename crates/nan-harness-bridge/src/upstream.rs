@@ -8,7 +8,11 @@ mod response;
 // Routing NaN's Responses-only models through NanClient follows; until then
 // only the translators' own tests use them.
 #[cfg_attr(not(test), expect(dead_code, reason = "NanClient wiring follows"))]
+mod responses_json;
+#[cfg_attr(not(test), expect(dead_code, reason = "NanClient wiring follows"))]
 mod responses_request;
+#[cfg_attr(not(test), expect(dead_code, reason = "NanClient wiring follows"))]
+mod responses_stream;
 
 pub(crate) use attempt::{RetryLease, UpstreamAttempt};
 use nan_harness_coordinator::{

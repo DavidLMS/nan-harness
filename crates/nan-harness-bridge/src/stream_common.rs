@@ -37,7 +37,7 @@ where
         .map_err(|error| ApiError::InvalidUpstream(format!("invalid streaming chunk: {error}")))
 }
 
-fn upstream_error(error: &Value) -> ApiError {
+pub(crate) fn upstream_error(error: &Value) -> ApiError {
     if ApiError::is_overload(error) {
         ApiError::ServerOverloaded(
             crate::error::OverloadSource::Stream,

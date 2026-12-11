@@ -1,0 +1,44 @@
+data: {"type":"response.created","response":{"id":"resp_1","created_at":1796999430,"model":"gpt-6.1-terra","object":"response","output":[],"status":"in_progress"},"sequence_number":0,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.in_progress","response":{"id":"resp_1","created_at":1796999430,"model":"gpt-6.1-terra","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"msg_1","type":"message","role":"assistant","status":"in_progress","content":[]},"sequence_number":2,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.content_part.added","item_id":"msg_1","output_index":0,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]},"sequence_number":3,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"R","logprobs":[],"sequence_number":4,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"ivers","logprobs":[],"sequence_number":5,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":" are","logprobs":[],"sequence_number":6,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":" among","logprobs":[],"sequence_number":7,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":" the","logprobs":[],"sequence_number":8,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":" most","logprobs":[],"sequence_number":9,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":" important","logprobs":[],"sequence_number":10,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":" natural","logprobs":[],"sequence_number":11,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":" features","logprobs":[],"sequence_number":12,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":" of","logprobs":[],"sequence_number":13,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":" our","logprobs":[],"sequence_number":14,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":" planet","logprobs":[],"sequence_number":15,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":".","logprobs":[],"sequence_number":16,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.done","item_id":"msg_1","output_index":0,"content_index":0,"text":"Rivers are among the most important natural features of our planet.","logprobs":[],"sequence_number":17,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.content_part.done","item_id":"msg_1","output_index":0,"content_index":0,"part":{"type":"output_text","text":"Rivers are among the most important natural features of our planet.","annotations":[]},"sequence_number":18,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"msg_1","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Rivers are among the most important natural features of our planet.","annotations":[]}],"phase":"final_answer"},"sequence_number":19,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.incomplete","response":{"id":"resp_1","created_at":1796999430,"incomplete_details":{"reason":"max_output_tokens"},"model":"gpt-6.1-terra","object":"response","output":[{"id":"msg_1","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Rivers are among the most important natural features of our planet.","annotations":[]}],"phase":"final_answer"}],"status":"incomplete","usage":{"input_tokens":15,"input_tokens_details":{"cached_tokens":0},"output_tokens":16,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":31}},"sequence_number":20,"model":"gpt-6.1-terra"}
+
+data: [DONE]
+

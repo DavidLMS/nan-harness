@@ -1,0 +1,8 @@
+{
+ "error": {
+  "message": "Unsupported parameter: 'top_p' is not supported with this model. trace_id: ***",
+  "type": "invalid_request_error",
+  "param": null,
+  "code": "400"
+ }
+}
