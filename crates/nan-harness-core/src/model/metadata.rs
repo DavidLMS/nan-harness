@@ -17,7 +17,7 @@ pub const KNOWN_NON_CODING_MODELS: [&str; 7] = [
     "qwen-image-2.1",
     "minimax-h3",
 ];
-pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 15] = [
+pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
     CodingModelMetadata {
         id: "qwen3.6",
         display_name: "NaN · Qwen 3.6",
@@ -92,19 +92,6 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 15] = [
         },
     },
     CodingModelMetadata {
-        id: "glm5.2",
-        display_name: "NaN · GLM 5.2",
-        description: "Agentic coding · tools + reasoning · 500K",
-        context_window: 500_000,
-        max_output_tokens: 65_536,
-        image_input: false,
-        reasoning: ReasoningPolicy::Effort {
-            supported: SupportedReasoningEfforts::STANDARD,
-            default: ReasoningEffort::Medium,
-            supports_disabled: false,
-        },
-    },
-    CodingModelMetadata {
         id: "glm5.3-flash",
         display_name: "NaN · GLM 5.3 Flash",
         description: "Agentic coding · tools + vision · 1M context",
@@ -117,16 +104,35 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 15] = [
             supports_disabled: false,
         },
     },
+    // NaN model sheets: https://nan.builders/docs/models (2026-12-11).
+    // GLM 5.3 accepts text only; a request carrying an image is rejected.
     CodingModelMetadata {
         id: "glm5.3",
         display_name: "NaN · GLM 5.3",
-        description: "Agentic coding · tools + vision · 1M context",
+        description: "Agentic coding · tools · 1M context",
         context_window: 1_000_000,
         max_output_tokens: GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS,
-        image_input: true,
+        image_input: false,
         reasoning: ReasoningPolicy::Effort {
             supported: SupportedReasoningEfforts::ALL,
             default: ReasoningEffort::Medium,
+            supports_disabled: false,
+        },
+    },
+    // NaN model sheets: https://nan.builders/docs/models (2026-12-11).
+    // GLM always reasons and cannot be turned off. NaN applies none and minimal
+    // as low, medium as high and xhigh as max. Its default level is undocumented;
+    // High is a maintainer choice because NaN maps medium to high.
+    CodingModelMetadata {
+        id: "glm5.4",
+        display_name: "NaN · GLM 5.4",
+        description: "Agentic coding · tools + vision · 1M context",
+        context_window: 1_048_576,
+        max_output_tokens: 131_072,
+        image_input: true,
+        reasoning: ReasoningPolicy::Effort {
+            supported: SupportedReasoningEfforts::LOW_HIGH_MAX,
+            default: ReasoningEffort::High,
             supports_disabled: false,
         },
     },
@@ -189,6 +195,49 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 15] = [
         max_output_tokens: 131_000,
         image_input: false,
         reasoning: ReasoningPolicy::Unknown,
+    },
+    // NaN model sheets: https://nan.builders/docs/models (2026-12-11).
+    // Claude profiles accept reasoning_effort none (off) and low, medium, high
+    // and max. NaN documents no fixed default ("adaptive"); High is a maintainer
+    // choice that matches Anthropic's default effort.
+    CodingModelMetadata {
+        id: "claude-opus-5-5",
+        display_name: "NaN · Claude Opus 5.5",
+        description: "Agentic coding · tools + vision · 1M context",
+        context_window: 1_000_000,
+        max_output_tokens: 128_000,
+        image_input: true,
+        reasoning: ReasoningPolicy::Effort {
+            supported: SupportedReasoningEfforts::ALL,
+            default: ReasoningEffort::High,
+            supports_disabled: true,
+        },
+    },
+    CodingModelMetadata {
+        id: "claude-sonnet-5-5",
+        display_name: "NaN · Claude Sonnet 5.5",
+        description: "Agentic coding · tools + vision · 1M context",
+        context_window: 1_000_000,
+        max_output_tokens: 128_000,
+        image_input: true,
+        reasoning: ReasoningPolicy::Effort {
+            supported: SupportedReasoningEfforts::ALL,
+            default: ReasoningEffort::High,
+            supports_disabled: true,
+        },
+    },
+    CodingModelMetadata {
+        id: "claude-haiku-5-5",
+        display_name: "NaN · Claude Haiku 5.5",
+        description: "Agentic coding · tools + vision · 1M context",
+        context_window: 1_000_000,
+        max_output_tokens: 128_000,
+        image_input: true,
+        reasoning: ReasoningPolicy::Effort {
+            supported: SupportedReasoningEfforts::ALL,
+            default: ReasoningEffort::High,
+            supports_disabled: true,
+        },
     },
 ];
 

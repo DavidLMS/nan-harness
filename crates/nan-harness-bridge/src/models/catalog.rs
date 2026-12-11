@@ -257,9 +257,9 @@ fn desktop_model_priority(model_id: &str) -> usize {
         "deepseek-v4-flash" => 3,
         "mimo-v2.6-flash" => 4,
         "gemma4" => 5,
-        "glm5.2" => 6,
         "glm5.3-flash" => 7,
         "glm5.3" => 8,
+        "glm5.4" => 9,
         _ => usize::MAX,
     }
 }

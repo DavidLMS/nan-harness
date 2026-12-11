@@ -115,7 +115,7 @@ fn renders_zero_tokens_without_calculating_a_percentage() {
     let report = report(
         ExecutionOutcome::Succeeded,
         [
-            ("glm5.2", ModelUsageSnapshot::default()),
+            ("glm5.3", ModelUsageSnapshot::default()),
             (
                 "qwen3.6",
                 ModelUsageSnapshot {
@@ -128,7 +128,7 @@ fn renders_zero_tokens_without_calculating_a_percentage() {
     assert_eq!(
         render(&report).as_deref(),
         Some(
-            "🔥 Tokens burned — this session\n\nTotal tokens: 0\nTotal requests: 1\n\nBy Model:\n🥇 qwen3.6 — 0 tokens (1 request)\n   0 input · 0 output\n   glm5.2 — token count unavailable (0 requests)"
+            "🔥 Tokens burned — this session\n\nTotal tokens: 0\nTotal requests: 1\n\nBy Model:\n🥇 qwen3.6 — 0 tokens (1 request)\n   0 input · 0 output\n   glm5.3 — token count unavailable (0 requests)"
         )
     );
 }
@@ -186,7 +186,7 @@ fn renders_partial_reasons_and_unavailable_rows_with_pluralization() {
                 },
             ),
             (
-                "glm5.2",
+                "glm5.3",
                 ModelUsageSnapshot {
                     responses_without_usage: 1,
                     incomplete_responses: 1,
@@ -198,7 +198,7 @@ fn renders_partial_reasons_and_unavailable_rows_with_pluralization() {
     assert_eq!(
         render(&report).as_deref(),
         Some(
-            "🔥 Tokens burned — this session (partial)\n\nTotal tokens: 13,230\nTotal requests: 5\n\nBy Model:\n🥇 qwen3.6 — 13,230 tokens (3 requests, 100.0%)\n   12,400 input · 830 output\n   glm5.2 — token count unavailable (2 requests)\nwarning: Usage is partial: session was cancelled; 2 responses did not report token counts; 2 responses were incomplete."
+            "🔥 Tokens burned — this session (partial)\n\nTotal tokens: 13,230\nTotal requests: 5\n\nBy Model:\n🥇 qwen3.6 — 13,230 tokens (3 requests, 100.0%)\n   12,400 input · 830 output\n   glm5.3 — token count unavailable (2 requests)\nwarning: Usage is partial: session was cancelled; 2 responses did not report token counts; 2 responses were incomplete."
         )
     );
 }
@@ -240,7 +240,7 @@ fn reports_unavailable_tokens_when_no_response_has_usage() {
                 },
             ),
             (
-                "glm5.2",
+                "glm5.3",
                 ModelUsageSnapshot {
                     incomplete_responses: 1,
                     ..ModelUsageSnapshot::default()
@@ -251,7 +251,7 @@ fn reports_unavailable_tokens_when_no_response_has_usage() {
     assert_eq!(
         render(&report).as_deref(),
         Some(
-            "🔥 Tokens burned — this session (partial)\n\nTotal tokens: token count unavailable\nTotal requests: 2\n\nBy Model:\n   glm5.2 — token count unavailable (1 request)\n   qwen3.6 — token count unavailable (1 request)\nwarning: Usage is partial: 1 response did not report token counts; 1 response was incomplete."
+            "🔥 Tokens burned — this session (partial)\n\nTotal tokens: token count unavailable\nTotal requests: 2\n\nBy Model:\n   glm5.3 — token count unavailable (1 request)\n   qwen3.6 — token count unavailable (1 request)\nwarning: Usage is partial: 1 response did not report token counts; 1 response was incomplete."
         )
     );
 }

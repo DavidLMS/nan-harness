@@ -8,7 +8,7 @@ fn qwen_reasoning_settings_use_native_capabilities_and_explicit_defaults() {
         [
             "qwen3.6",
             "deepseek-v4-flash",
-            "glm5.2",
+            "glm5.3",
             "future-stale-model",
         ]
         .map(str::to_owned),
@@ -32,7 +32,7 @@ fn qwen_reasoning_settings_use_native_capabilities_and_explicit_defaults() {
         "high"
     );
     assert_eq!(
-        by_id("glm5.2")["generationConfig"]["thinkingMandatory"],
+        by_id("glm5.3")["generationConfig"]["thinkingMandatory"],
         true
     );
     assert_eq!(
@@ -43,7 +43,7 @@ fn qwen_reasoning_settings_use_native_capabilities_and_explicit_defaults() {
     for id in [
         "qwen3.6",
         "deepseek-v4-flash",
-        "glm5.2",
+        "glm5.3",
         "future-stale-model",
     ] {
         assert!(

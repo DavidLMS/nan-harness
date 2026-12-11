@@ -256,7 +256,7 @@ mod tests {
                 "deepseek-v4-flash",
                 "mimo-v2.6-flash",
                 "gemma4",
-                "glm5.2",
+                "glm5.4",
             ]
             .into_iter()
             .map(str::to_owned),
@@ -310,8 +310,8 @@ mod tests {
         assert_eq!(
             contract(4),
             (
-                json!("medium"),
-                vec![json!("low"), json!("medium"), json!("high")]
+                json!("high"),
+                vec![json!("low"), json!("high"), json!("xhigh")]
             )
         );
     }
@@ -355,7 +355,7 @@ mod tests {
 
         assert_eq!(models[2]["slug"], "glm5.3");
         assert_eq!(models[2]["context_window"], 1_000_000);
-        assert_eq!(models[2]["input_modalities"], json!(["text", "image"]));
+        assert_eq!(models[2]["input_modalities"], json!(["text"]));
         assert_eq!(models[2]["default_reasoning_level"], "medium");
         assert_eq!(
             models[2]["supported_reasoning_levels"],

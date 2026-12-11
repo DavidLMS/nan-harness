@@ -233,7 +233,7 @@ mod tests {
         }
 
         std::thread::scope(|scope| {
-            for (model, input, output) in [("qwen3.6", 12, 4), ("glm5.2", 8, 3)] {
+            for (model, input, output) in [("qwen3.6", 12, 4), ("glm5.3", 8, 3)] {
                 let usage = usage.clone();
                 scope.spawn(move || {
                     let mut guard = RequestUsageGuard::new(&usage, model);
@@ -254,7 +254,7 @@ mod tests {
 
         let snapshot = snapshot(&usage);
         assert_eq!(snapshot.models["qwen3.6"].input_tokens, 12);
-        assert_eq!(snapshot.models["glm5.2"].output_tokens, 3);
+        assert_eq!(snapshot.models["glm5.3"].output_tokens, 3);
         assert_eq!(snapshot.models["saturated"].responses_with_usage, u64::MAX);
         assert_eq!(snapshot.input_tokens(), u64::MAX);
         assert_eq!(snapshot.completed_requests(), u64::MAX);
@@ -278,7 +278,7 @@ mod tests {
     async fn idle_waits_until_every_request_guard_records_its_outcome() {
         let usage = new_usage();
         let incomplete = RequestUsageGuard::new(&usage, "qwen3.6");
-        let mut complete = RequestUsageGuard::new(&usage, "glm5.2");
+        let mut complete = RequestUsageGuard::new(&usage, "glm5.3");
         let waiter_usage = usage.clone();
         let waiter = tokio::spawn(async move {
             wait_until_idle(&waiter_usage).await;

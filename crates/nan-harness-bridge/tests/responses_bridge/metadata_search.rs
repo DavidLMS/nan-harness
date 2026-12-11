@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 fn codex_catalog_reports_exact_reasoning_picker_contracts_in_stable_order() {
     let catalog = CodexModelCatalog::from_provider_ids(
         [
-            "glm5.2",
+            "glm5.4",
             "gemma4",
             "mimo-v2.6-flash",
             "deepseek-v4-flash",
@@ -80,9 +80,9 @@ fn codex_catalog_reports_exact_reasoning_picker_contracts_in_stable_order() {
     assert_eq!(
         values(4),
         (
-            json!("glm5.2"),
-            json!("medium"),
-            vec![json!("low"), json!("medium"), json!("high")]
+            json!("glm5.4"),
+            json!("high"),
+            vec![json!("low"), json!("high"), json!("xhigh")]
         )
     );
 }

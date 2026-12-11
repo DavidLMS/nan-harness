@@ -5,11 +5,11 @@ fn launch_announcement_describes_each_model_source() {
     let cases = [
         (
             LaunchModel {
-                id: "glm5.2".to_owned(),
+                id: "glm5.3".to_owned(),
                 source: LaunchModelSource::Explicit,
                 reasoning: Some(ReasoningSelection::Toggle(false)),
             },
-            "Starting codex with model 'glm5.2'.",
+            "Starting codex with model 'glm5.3'.",
         ),
         (
             LaunchModel {
@@ -21,11 +21,11 @@ fn launch_announcement_describes_each_model_source() {
         ),
         (
             LaunchModel {
-                id: "glm5.2".to_owned(),
+                id: "glm5.3".to_owned(),
                 source: LaunchModelSource::Remembered,
                 reasoning: Some(ReasoningSelection::Effort(ReasoningEffort::High)),
             },
-            "Starting codex with model 'glm5.2' (remembered from your last session; override with --model).",
+            "Starting codex with model 'glm5.3' (remembered from your last session; override with --model).",
         ),
         (
             LaunchModel {
@@ -37,11 +37,11 @@ fn launch_announcement_describes_each_model_source() {
         ),
         (
             LaunchModel {
-                id: "glm5.2-flash".to_owned(),
+                id: "glm5.3-flash".to_owned(),
                 source: LaunchModelSource::Fallback,
                 reasoning: None,
             },
-            "Starting codex with model 'glm5.2-flash' (provider-selected fallback).",
+            "Starting codex with model 'glm5.3-flash' (provider-selected fallback).",
         ),
     ];
 

@@ -57,11 +57,6 @@ fn opencode_reasoning_variants_are_model_aware() {
     }
     assert!(opencode["deepseek-v4-flash"].get("variants").is_none());
     assert!(opencode["glm5.3"]["variants"].get("off").is_none());
-    assert_eq!(opencode["glm5.2"]["reasoning"], true);
-    assert_eq!(
-        opencode["glm5.2"]["variants"]["high"]["reasoningEffort"],
-        "high"
-    );
     assert_eq!(opencode["qwen3.8-flash"]["reasoning"], true);
     assert!(opencode["qwen3.8-flash"].get("defaultVariant").is_none());
     assert_eq!(opencode["glm5.3-flash"]["reasoning"], true);
@@ -152,13 +147,14 @@ fn qwen_reasoning_capabilities_are_model_aware() {
     );
     assert_eq!(
         by_id("glm5.3")["generationConfig"]["modalities"]["image"],
-        true
+        false
     );
 }
 
 #[test]
 fn metadata_and_capabilities_do_not_claim_reasoning_for_every_model() {
-    let models = known_models();
+    let mut models = known_models();
+    models.push(coding_model_profile("glm5.3").expect("known coding model"));
     let openclaw = openclaw_model_catalog(&models);
     let by_id = |id: &str| {
         openclaw
@@ -169,12 +165,12 @@ fn metadata_and_capabilities_do_not_claim_reasoning_for_every_model() {
             .expect("model")
     };
     assert_eq!(by_id("mimo-v2.6-flash")["reasoning"], true);
-    assert_eq!(by_id("glm5.2")["reasoning"], true);
+    assert_eq!(by_id("glm5.3")["reasoning"], true);
 
     let selected = render_model_catalogs(
         SELECTED_MODEL_CAPABILITIES_PLACEHOLDER,
         "https://nan.invalid/v1",
-        "glm5.2",
+        "glm5.3",
         Some(&models),
     )
     .expect("selected capabilities");
@@ -183,7 +179,7 @@ fn metadata_and_capabilities_do_not_claim_reasoning_for_every_model() {
     let kimi = kimi_code_model_catalog(&models, "qwen3.6").expect("Kimi catalog");
     assert!(kimi.contains("thinking"));
     let glm_section = kimi
-        .split("[models.\"nan/glm5.2\"]")
+        .split("[models.\"nan/glm5.3\"]")
         .nth(1)
         .expect("glm section");
     assert!(
@@ -195,11 +191,11 @@ fn metadata_and_capabilities_do_not_claim_reasoning_for_every_model() {
 
     let pi = pi_model_catalog(&models);
     assert_eq!(pi["qwen3.6"]["reasoningPolicy"]["kind"], "effort");
-    assert_eq!(pi["glm5.2"]["reasoningPolicy"]["kind"], "effort");
+    assert_eq!(pi["glm5.3"]["reasoningPolicy"]["kind"], "effort");
 
     let cline = cline_model_catalog(&models);
     assert_eq!(cline["qwen3.6"]["reasoningControl"], "metadata-only");
-    assert_eq!(cline["glm5.2"]["reasoningPolicy"]["kind"], "effort");
+    assert_eq!(cline["glm5.3"]["reasoningPolicy"]["kind"], "effort");
 
     let goose = goose_model_catalog(&models);
     assert!(
@@ -232,7 +228,7 @@ fn metadata_and_capabilities_do_not_claim_reasoning_for_every_model() {
     assert_eq!(qwen["reasoningEfforts"], false);
     let glm = legacy
         .iter()
-        .find(|model| model["id"] == "glm5.2")
+        .find(|model| model["id"] == "glm5.3")
         .expect("GLM route");
     assert_eq!(glm["reasoningEfforts"]["high"], "high");
     assert!(glm["reasoningEfforts"].get("off").is_none());
@@ -267,7 +263,6 @@ fn aider_declares_reasoning_effort_for_effort_capable_models() {
     for model in [
         "openai/qwen3.6",
         "openai/gemma4",
-        "openai/glm5.2",
         "openai/glm5.3-flash",
         "openai/glm5.3",
     ] {
@@ -293,6 +288,7 @@ fn aider_declares_reasoning_effort_for_effort_capable_models() {
 #[test]
 fn vibe_catalog_lists_every_model_and_keeps_reasoning_omission_unless_unadjustable() {
     let mut models = known_models();
+    models.push(coding_model_profile("glm5.3").expect("known coding model"));
     models.push(model("synthetic-unknown"));
     let rendered = mistral_vibe_model_catalog(&models).expect("Vibe catalog");
     let table: toml::Table = toml::from_str(&rendered).expect("Vibe catalog should be TOML");
@@ -313,7 +309,7 @@ fn vibe_catalog_lists_every_model_and_keeps_reasoning_omission_unless_unadjustab
     }
     // Adjustable controls keep Vibe's defaults: a narrowed level set would make
     // Vibe send an explicit effort for an untouched session.
-    for adjustable in ["qwen3.6", "gemma4", "glm5.2", "mimo-v2.6-flash"] {
+    for adjustable in ["qwen3.6", "gemma4", "glm5.3", "mimo-v2.6-flash"] {
         let entry = by_alias(adjustable);
         assert!(entry.get("thinking").is_none(), "{adjustable}");
         assert!(entry.get("thinking_levels").is_none(), "{adjustable}");

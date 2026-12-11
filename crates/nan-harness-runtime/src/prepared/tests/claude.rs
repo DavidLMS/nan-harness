@@ -113,7 +113,7 @@ fn claude_picker_puts_the_selected_model_first() {
 }
 
 #[test]
-fn claude_curated_picker_prioritizes_glm_over_gemma() {
+fn claude_curated_picker_fills_custom_slot_with_gemma() {
     let rendered = render_model_catalogs(
         &claude_settings_template(),
         "https://nan.invalid/v1",
@@ -127,19 +127,11 @@ fn claude_curated_picker_prioritizes_glm_over_gemma() {
 
     assert_eq!(
         environment["ANTHROPIC_CUSTOM_MODEL_OPTION"],
-        "anthropic/nan/glm5.2"
+        "anthropic/nan/gemma4"
     );
     assert_eq!(
         environment["ANTHROPIC_CUSTOM_MODEL_OPTION_NAME"],
-        "NaN · GLM 5.2"
-    );
-    assert!(
-        !environment
-            .as_object()
-            .expect("environment object")
-            .values()
-            .any(|value| value.as_str() == Some("anthropic/nan/gemma4")),
-        "Gemma must yield the fourth curated slot to GLM"
+        "NaN · Gemma 4"
     );
 }
 
@@ -189,7 +181,7 @@ fn claude_model_picker_exposes_standard_and_eligible_1m_variants() {
     let models = [
         coding_model_profile("qwen4-35b-a3b").expect("known coding model"),
         coding_model_profile("deepseek-v4-flash").expect("known coding model"),
-        coding_model_profile("glm5.2").expect("known coding model"),
+        coding_model_profile("gemma4").expect("known coding model"),
         model("future-model"),
     ];
     let rendered = render_model_catalogs(
@@ -223,8 +215,8 @@ fn claude_model_picker_exposes_standard_and_eligible_1m_variants() {
                 "description": "Extended context · 1M"
             },
             {
-                "model": "anthropic/nan/glm5.2",
-                "label": "NaN · GLM 5.2",
+                "model": "anthropic/nan/gemma4",
+                "label": "NaN · Gemma 4",
                 "description": "Standard context · 256K"
             },
             {

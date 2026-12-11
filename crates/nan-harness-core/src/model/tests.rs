@@ -28,7 +28,7 @@ fn live_catalog_enriches_known_models_and_accepts_unknown_text_models() {
         "deepseek-v4-flash-0731".to_owned(),
         "qwen3.6".to_owned(),
         "qwen3.6".to_owned(),
-        "glm5.2".to_owned(),
+        "glm5.3".to_owned(),
     ]);
 
     assert_eq!(
@@ -36,7 +36,7 @@ fn live_catalog_enriches_known_models_and_accepts_unknown_text_models() {
             .iter()
             .map(|model| model.id.as_str())
             .collect::<Vec<_>>(),
-        ["qwen3.6", "glm5.2", "deepseek-v4-flash-0731"]
+        ["qwen3.6", "glm5.3", "deepseek-v4-flash-0731"]
     );
     let provisional = models
         .iter()
@@ -102,13 +102,23 @@ fn bundled_reasoning_policies_are_explicit_model_metadata() {
         }
     );
     assert_eq!(
-        known_coding_model("glm5.2").unwrap().reasoning,
+        known_coding_model("glm5.4").unwrap().reasoning,
         ReasoningPolicy::Effort {
-            supported: super::reasoning::SupportedReasoningEfforts::STANDARD,
-            default: ReasoningEffort::Medium,
+            supported: super::reasoning::SupportedReasoningEfforts::LOW_HIGH_MAX,
+            default: ReasoningEffort::High,
             supports_disabled: false,
         }
     );
+    for id in ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] {
+        assert_eq!(
+            known_coding_model(id).unwrap().reasoning,
+            ReasoningPolicy::Effort {
+                supported: super::reasoning::SupportedReasoningEfforts::ALL,
+                default: ReasoningEffort::High,
+                supports_disabled: true,
+            }
+        );
+    }
 }
 
 #[test]
@@ -143,8 +153,78 @@ fn new_nan_models_use_announced_context_and_modalities() {
         glm.max_output_tokens,
         GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS
     );
+    assert!(!glm.image_input);
+    assert!(!glm.description.contains("vision"));
+}
+
+#[test]
+fn glm5_4_profile_uses_documented_limits_and_always_on_effort_levels() {
+    let glm = known_coding_model("glm5.4").expect("GLM 5.4 profile");
+    assert_eq!(glm.display_name, "NaN · GLM 5.4");
+    assert_eq!(glm.context_window, 1_048_576);
+    assert_eq!(glm.max_output_tokens, 131_072);
     assert!(glm.image_input);
     assert!(glm.description.contains("vision"));
+
+    let policy = glm.reasoning;
+    assert_eq!(
+        policy.default_selection(),
+        ReasoningSelection::Effort(ReasoningEffort::High)
+    );
+    for effort in [
+        ReasoningEffort::Low,
+        ReasoningEffort::High,
+        ReasoningEffort::Max,
+    ] {
+        assert!(policy.accepts(ReasoningSelection::Effort(effort)));
+    }
+    assert!(!policy.accepts(ReasoningSelection::Effort(ReasoningEffort::Medium)));
+    assert!(!policy.accepts(ReasoningSelection::Toggle(false)));
+    assert!(!policy.accepts(ReasoningSelection::Toggle(true)));
+    assert_eq!(policy.resolve_hint(ReasoningHint::Disabled), None);
+    assert_eq!(
+        policy.resolve_hint(ReasoningHint::ExtraHigh),
+        Some(ReasoningSelection::Effort(ReasoningEffort::Max))
+    );
+}
+
+#[test]
+fn claude_5_5_profiles_expose_vision_and_reasoning_off() {
+    for (id, display_name) in [
+        ("claude-opus-5-5", "NaN · Claude Opus 5.5"),
+        ("claude-sonnet-5-5", "NaN · Claude Sonnet 5.5"),
+        ("claude-haiku-5-5", "NaN · Claude Haiku 5.5"),
+    ] {
+        let profile = known_coding_model(id).expect("Claude 5.5 profile");
+        assert_eq!(profile.display_name, display_name);
+        assert_eq!(profile.context_window, 1_000_000);
+        assert_eq!(profile.max_output_tokens, 128_000);
+        assert!(profile.image_input);
+        assert!(profile.description.contains("vision"));
+        assert_eq!(
+            profile.reasoning.default_selection(),
+            ReasoningSelection::Effort(ReasoningEffort::High)
+        );
+        assert!(profile.reasoning.accepts(ReasoningSelection::Toggle(false)));
+        assert!(
+            profile
+                .reasoning
+                .accepts(ReasoningSelection::Effort(ReasoningEffort::Max))
+        );
+        assert_eq!(
+            profile.reasoning.resolve_hint(ReasoningHint::Disabled),
+            Some(ReasoningSelection::Toggle(false))
+        );
+    }
+}
+
+#[test]
+fn glm5_2_is_no_longer_a_bundled_profile() {
+    assert!(known_coding_model("glm5.2").is_none());
+    let models = coding_models_from_provider_ids(["glm5.2".to_owned()]);
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0].source, ProfileSource::Generic);
+    assert_eq!(models[0].reasoning, ReasoningPolicy::Unknown);
 }
 
 #[test]
@@ -189,9 +269,10 @@ fn auto_is_distinct_from_an_explicit_reasoning_parameter() {
 
 #[test]
 fn reasoning_policy_validates_only_controls_the_model_declares() {
-    let effort = known_coding_model("glm5.2").expect("known model").reasoning;
+    let effort = known_coding_model("glm5.4").expect("known model").reasoning;
     assert!(effort.accepts(ReasoningSelection::Auto));
     assert!(effort.accepts(ReasoningSelection::Effort(ReasoningEffort::Low)));
+    assert!(!effort.accepts(ReasoningSelection::Effort(ReasoningEffort::Medium)));
     assert!(!effort.accepts(ReasoningSelection::Toggle(true)));
 
     let always_on = ReasoningPolicy::AlwaysOn;
@@ -215,15 +296,16 @@ fn reasoning_hints_resolve_against_model_capabilities() {
         Some(ReasoningSelection::Toggle(true))
     );
 
-    let effort = known_coding_model("glm5.2").expect("known model").reasoning;
+    let effort = known_coding_model("glm5.4").expect("known model").reasoning;
     assert_eq!(effort.resolve_hint(ReasoningHint::Disabled), None);
+    assert_eq!(effort.resolve_hint(ReasoningHint::Medium), None);
     assert_eq!(
-        effort.resolve_hint(ReasoningHint::Medium),
-        Some(ReasoningSelection::Effort(ReasoningEffort::Medium))
+        effort.resolve_hint(ReasoningHint::High),
+        Some(ReasoningSelection::Effort(ReasoningEffort::High))
     );
     assert_eq!(
         effort.resolve_hint(ReasoningHint::ExtraHigh),
-        Some(ReasoningSelection::Effort(ReasoningEffort::High))
+        Some(ReasoningSelection::Effort(ReasoningEffort::Max))
     );
 
     assert_eq!(

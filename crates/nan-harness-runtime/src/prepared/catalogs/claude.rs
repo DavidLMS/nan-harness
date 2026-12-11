@@ -48,14 +48,9 @@ const CLAUDE_MODEL_FAMILIES: [&str; 3] = ["OPUS", "SONNET", "HAIKU"];
 /// Keep this separate from the shared bundled-model catalog: adding metadata for a new
 /// provider model must not silently move Claude Code back from gateway discovery to its
 /// four presentation slots. The order is the curated picker priority after the selected
-/// model, with GLM intentionally preferred over Gemma when both are available.
-const CLAUDE_CURATED_MODEL_PRIORITY: [&str; 5] = [
-    "qwen3.6",
-    "deepseek-v4-flash",
-    "mimo-v2.6-flash",
-    "glm5.2",
-    "gemma4",
-];
+/// model.
+const CLAUDE_CURATED_MODEL_PRIORITY: [&str; 4] =
+    ["qwen3.6", "deepseek-v4-flash", "mimo-v2.6-flash", "gemma4"];
 
 /// Chooses the Claude Code model-picker presentation for the live NaN catalog.
 ///

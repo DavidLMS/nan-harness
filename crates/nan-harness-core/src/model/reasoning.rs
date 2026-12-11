@@ -27,6 +27,16 @@ impl SupportedReasoningEfforts {
         ],
         len: 3,
     };
+    /// Low, high and max only. Medium is not a level the model accepts.
+    pub const LOW_HIGH_MAX: Self = Self {
+        values: [
+            ReasoningEffort::Low,
+            ReasoningEffort::High,
+            ReasoningEffort::Max,
+            ReasoningEffort::Max,
+        ],
+        len: 3,
+    };
     pub const ALL: Self = Self {
         values: [
             ReasoningEffort::Low,

@@ -7,8 +7,21 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Add bundled profiles for Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5, with 1M
+  context, image input, and reasoning that can be turned off, and for GLM 5.4,
+  with 1M context, image input, and low, high, and max reasoning levels.
+
+### Changed
+
+- Stop offering GLM 5.2. NaN no longer lists the model, and its API rejects
+  requests for it, so it is removed from model pickers and bundled profiles.
+
 ### Fixed
 
+- Stop advertising image input for GLM 5.3. NaN accepts only text for this
+  model, so its profile and Claude Code model picker no longer claim vision.
 - Report Claude Code's built-in web search as unavailable when nan-harness does
   not manage search for the launch, for example because you use your own search
   integration. It no longer shows a misleading error about the selected model.

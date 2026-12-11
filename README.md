@@ -297,9 +297,10 @@ telemetry; incomplete sessions are marked as partial.
 
 Reasoning controls follow the selected NaN model, independently of whether the
 model returns a reasoning trace. GLM 5.3 and GLM 5.3 Flash expose low, medium,
-high and max. Qwen 3.6 and Gemma 4 also allow explicit off. DeepSeek V4 Flash
-and Qwen 3.8 Flash retain automatic reasoning without an adjustable effort
-selector. MiMo and Qwen4 35B A3B keep a separate thinking switch. Unknown
+high and max. GLM 5.4 always reasons and exposes low, high and max. Qwen 3.6,
+Gemma 4 and Claude Opus, Sonnet and Haiku 5.5 also allow explicit off. DeepSeek
+V4 Flash and Qwen 3.8 Flash retain automatic reasoning without an adjustable
+effort selector. MiMo and Qwen4 35B A3B keep a separate thinking switch. Unknown
 discovered models remain available with conservative capabilities.
 
 Native controls use each client's format. Codex's `xhigh` maps to NaN `max`.
@@ -310,7 +311,8 @@ Native Pi thinking changes also update that intent.
 
 Qwen Code 0.25.0 or later is required for its native capability mapping.
 Some clients require an explicit model default. Qwen Code's configured effort
-models start at high for Qwen/Gemma and medium for GLM; its MiMo thinking switch
+models start at high for Qwen, Gemma, GLM 5.4 and Claude 5.5, and at medium for
+GLM 5.3; its MiMo thinking switch
 starts enabled. DeepSeek Harness uses a separate NaN reasoning-controls route for Qwen/Gemma with a high default; the
 original route remains available for existing session references. These are
 client budgets with explicit effort levels. OMP keeps MiMo thinking enabled by

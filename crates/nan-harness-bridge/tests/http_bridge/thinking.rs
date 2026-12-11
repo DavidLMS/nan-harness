@@ -25,7 +25,7 @@ async fn bridge_translates_anthropic_thinking_controls_without_changing_defaults
             json!("high"),
         ),
         (
-            "anthropic/nan/glm5.2",
+            "anthropic/nan/glm5.3",
             json!({"type":"adaptive"}),
             json!({"effort":"high"}),
             "reasoning_effort",
@@ -88,7 +88,7 @@ async fn bridge_translates_anthropic_thinking_controls_without_changing_defaults
                 },
             ),
             (
-                "glm5.2",
+                "glm5.3",
                 ModelUsageSnapshot {
                     responses_with_usage: 1,
                     input_tokens: 5,

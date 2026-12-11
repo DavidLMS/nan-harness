@@ -15,14 +15,8 @@ pub(super) fn model(id: &str) -> CodingModelProfile {
 }
 
 pub(super) fn known_models() -> Vec<CodingModelProfile> {
-    [
-        "qwen3.6",
-        "deepseek-v4-flash",
-        "mimo-v2.6-flash",
-        "gemma4",
-        "glm5.2",
-    ]
-    .into_iter()
-    .map(|id| coding_model_profile(id).expect("known coding model"))
-    .collect()
+    ["qwen3.6", "deepseek-v4-flash", "mimo-v2.6-flash", "gemma4"]
+        .into_iter()
+        .map(|id| coding_model_profile(id).expect("known coding model"))
+        .collect()
 }

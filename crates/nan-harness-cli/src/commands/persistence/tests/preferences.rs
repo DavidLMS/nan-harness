@@ -45,7 +45,7 @@ fn preferences_migrate_strict_v1_in_memory_and_write_v5_only_after_save() {
     let preferences_path = state_directory.join("preferences.json");
     let v1 = br#"{
   "schemaVersion": 1,
-  "lastCodexModel": "glm5.2",
+  "lastCodexModel": "glm5.3",
   "lastCodexReasoning": { "kind": "effort", "value": "high" }
 }"#;
     std::fs::write(&preferences_path, v1).expect("v1 preferences should write");
@@ -55,7 +55,7 @@ fn preferences_migrate_strict_v1_in_memory_and_write_v5_only_after_save() {
         .last_selection(HarnessKind::Codex)
         .expect("v1 preferences should migrate")
         .expect("Codex selection should exist");
-    assert_eq!(migrated.model, "glm5.2");
+    assert_eq!(migrated.model, "glm5.3");
     assert_eq!(
         migrated.reasoning,
         Some(ReasoningSelection::Effort(ReasoningEffort::High))
@@ -76,7 +76,7 @@ fn preferences_migrate_strict_v1_in_memory_and_write_v5_only_after_save() {
     assert_eq!(written["schemaVersion"], 5);
     assert_eq!(
         written["lastSelectionByHarness"]["codex"]["model"],
-        "glm5.2"
+        "glm5.3"
     );
     assert_eq!(
         written["lastSelectionByHarness"]["fx"]["model"],
@@ -183,7 +183,7 @@ fn preferences_preserve_unknown_selection_keys_when_saving() {
     "future-harness": {"model": "future-harness-model", "reasoning": null}
   },
   "lastSelectionByDesktop": {
-    "zed-desktop": {"model": "glm5.2", "reasoning": null},
+    "zed-desktop": {"model": "glm5.3", "reasoning": null},
     "future-desktop": {"model": "future-model", "reasoning": null}
   }
 }"#,
@@ -206,7 +206,7 @@ fn preferences_preserve_unknown_selection_keys_when_saving() {
     );
     assert_eq!(
         preferences["lastSelectionByDesktop"]["zed-desktop"]["model"],
-        "glm5.2"
+        "glm5.3"
     );
     assert_eq!(
         preferences["lastSelectionByHarness"]["future-harness"]["model"],
