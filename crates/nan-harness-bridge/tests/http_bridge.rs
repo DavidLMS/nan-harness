@@ -7,6 +7,9 @@ mod classifier;
 #[path = "http_bridge/count_tokens.rs"]
 mod count_tokens;
 
+#[path = "http_bridge/gpt_responses.rs"]
+mod gpt_responses;
+
 #[path = "http_bridge/messages.rs"]
 mod messages;
 

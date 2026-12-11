@@ -91,7 +91,15 @@ pub(crate) async fn response(
             .body(reqwest::Body::from(wire))
             .expect("provider response"),
     );
-    (UpstreamResponse::new(response, Some(lease), None), observed)
+    (
+        UpstreamResponse::new(
+            response,
+            Some(lease),
+            None,
+            nan_harness_core::InferenceApi::ChatCompletions,
+        ),
+        observed,
+    )
 }
 
 async fn read_message(stream: &mut TcpStream) -> Value {

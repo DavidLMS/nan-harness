@@ -4,7 +4,6 @@ use crate::diagnostics::BridgeDiagnostic;
 use crate::error::{ApiError, BridgeError};
 use crate::search_http;
 use crate::search_service;
-use crate::timeouts::map_body_error;
 use crate::upstream::{FINAL_ERROR_FALLBACK_MESSAGE, FinalErrorBody, NanClient, UpstreamResponse};
 use crate::upstream_capture::capture_harness_response;
 use crate::usage::{RequestUsageGuard, SharedUsage};
@@ -266,10 +265,8 @@ async fn read_json_response(
 ) -> Result<Value, ApiError> {
     if let Some(trace) = trace {
         let status = response.status().as_u16();
-        let body = response.bytes().await.map_err(|error| {
-            let error = map_body_error(error);
+        let body = response.bytes().await.inspect_err(|error| {
             trace.emit_failed(error.code());
-            error
         })?;
         trace.emit_response(status, String::from_utf8_lossy(&body).into_owned());
         serde_json::from_slice(&body).map_err(|error| {
@@ -278,7 +275,7 @@ async fn read_json_response(
             error
         })
     } else {
-        let body = response.bytes().await.map_err(map_body_error)?;
+        let body = response.bytes().await?;
         serde_json::from_slice(&body).map_err(|error| ApiError::InvalidUpstream(error.to_string()))
     }
 }

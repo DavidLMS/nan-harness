@@ -5,13 +5,8 @@ use crate::timeouts::{
 use crate::upstream_capture::record_json;
 mod attempt;
 mod response;
-// Routing NaN's Responses-only models through NanClient follows; until then
-// only the translators' own tests use them.
-#[cfg_attr(not(test), expect(dead_code, reason = "NanClient wiring follows"))]
 mod responses_json;
-#[cfg_attr(not(test), expect(dead_code, reason = "NanClient wiring follows"))]
 mod responses_request;
-#[cfg_attr(not(test), expect(dead_code, reason = "NanClient wiring follows"))]
 mod responses_stream;
 
 pub(crate) use attempt::{RetryLease, UpstreamAttempt};
@@ -19,12 +14,16 @@ use nan_harness_coordinator::{
     AttemptOutcome, CaptureLeg, CaptureRequest, CaptureSink, CoordinatorClient, EndpointKind,
     RequestLane, RequestPriority,
 };
-use nan_harness_core::SecretValue;
+use nan_harness_core::{InferenceApi, SecretValue, known_coding_model};
 use reqwest::header::{ACCEPT, CACHE_CONTROL, CONTENT_TYPE};
 pub(crate) use response::{
     CoordinatedBody, FINAL_ERROR_FALLBACK_MESSAGE, FinalErrorBody, UpstreamResponse,
 };
+pub(crate) use responses_json::responses_json_to_chat_json;
+pub(crate) use responses_request::chat_to_responses;
+pub(crate) use responses_stream::transcode_responses_sse;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -36,6 +35,7 @@ const MAX_ATTEMPTS: u8 = 3;
 pub(crate) struct NanClient {
     client: reqwest::Client,
     chat_endpoint: String,
+    responses_endpoint: String,
     api_key: Arc<SecretValue>,
     coordinator: Option<CoordinatorClient>,
     session_budget_enabled: bool,
@@ -55,6 +55,7 @@ pub(crate) enum RequestCache {
 }
 
 struct SendPolicy<'a> {
+    api: InferenceApi,
     endpoint_kind: EndpointKind,
     model: Option<&'a str>,
     classification: Option<(RequestLane, RequestPriority)>,
@@ -148,6 +149,7 @@ impl NanClient {
         Ok(Self {
             client,
             chat_endpoint: format!("{base_url}/chat/completions"),
+            responses_endpoint: format!("{base_url}/responses"),
             api_key,
             session_budget_enabled: coordinator.is_some() && session_max_tokens.is_some(),
             coordinator,
@@ -167,10 +169,12 @@ impl NanClient {
     ) -> Result<UpstreamResponse, ApiError> {
         let capture = self.begin_capture(harness_body);
         let model = body.get("model").and_then(Value::as_str);
+        let (api, endpoint, body) = self.route(body)?;
         self.send_with_policy(
-            &self.chat_endpoint,
-            body,
+            endpoint,
+            &body,
             SendPolicy {
+                api,
                 endpoint_kind: EndpointKind::Inference,
                 model,
                 classification: None,
@@ -199,10 +203,12 @@ impl NanClient {
         budget: &mut SendBudget,
     ) -> Result<UpstreamResponse, ApiError> {
         let model = body.get("model").and_then(Value::as_str);
+        let (api, endpoint, body) = self.route(body)?;
         self.send_with_policy(
-            &self.chat_endpoint,
-            body,
+            endpoint,
+            &body,
             SendPolicy {
+                api,
                 endpoint_kind: EndpointKind::Inference,
                 model,
                 classification: Some((RequestLane::Inference, priority)),
@@ -214,6 +220,24 @@ impl NanClient {
         .await
     }
 
+    /// Every bridge builds a Chat Completions request. Models that NaN serves
+    /// only through `/v1/responses` are translated here, and their response is
+    /// transcoded back to Chat by [`UpstreamResponse`].
+    fn route<'a>(
+        &'a self,
+        body: &'a Value,
+    ) -> Result<(InferenceApi, &'a str, Cow<'a, Value>), ApiError> {
+        let api = inference_api(body.get("model").and_then(Value::as_str));
+        let (endpoint, body) = match api {
+            InferenceApi::ChatCompletions => (self.chat_endpoint.as_str(), Cow::Borrowed(body)),
+            InferenceApi::Responses => (
+                self.responses_endpoint.as_str(),
+                Cow::Owned(chat_to_responses(body)?),
+            ),
+        };
+        Ok((api, endpoint, body))
+    }
+
     async fn send_with_policy(
         &self,
         endpoint: &str,
@@ -222,6 +246,7 @@ impl NanClient {
         capture: &UpstreamCapture,
     ) -> Result<UpstreamResponse, ApiError> {
         let SendPolicy {
+            api,
             endpoint_kind,
             model,
             classification,
@@ -275,6 +300,7 @@ impl NanClient {
                         response,
                         lease.into_inner(),
                         capture.handle.clone(),
+                        api,
                     ));
                 }
                 UpstreamAttempt::Failed(error) => {
@@ -348,6 +374,17 @@ impl NanClient {
         });
         with_initial_response_timeout(request.send(), INITIAL_RESPONSE_TIMEOUT).await
     }
+}
+
+/// Selects NaN's endpoint for a model from the bundled catalog, which is also
+/// the only source of a launch profile's `inference_api`. Unknown models keep
+/// using Chat Completions.
+pub(crate) fn inference_api(model: Option<&str>) -> InferenceApi {
+    model
+        .and_then(known_coding_model)
+        .map_or(InferenceApi::ChatCompletions, |metadata| {
+            metadata.inference_api
+        })
 }
 
 impl UpstreamCapture {

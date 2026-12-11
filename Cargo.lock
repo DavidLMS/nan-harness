@@ -1737,6 +1737,7 @@ dependencies = [
  "nan-harness-core",
  "nan-harness-i18n",
  "nan-harness-search",
+ "nan-harness-test-support",
  "reqwest",
  "serde",
  "serde_json",

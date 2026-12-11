@@ -6,6 +6,8 @@ mod budget;
 mod common;
 #[path = "responses_bridge/diagnostics.rs"]
 mod diagnostics;
+#[path = "responses_bridge/gpt_responses.rs"]
+mod gpt_responses;
 #[path = "responses_bridge/metadata_search.rs"]
 mod metadata_search;
 #[path = "responses_bridge/protocol_tools.rs"]

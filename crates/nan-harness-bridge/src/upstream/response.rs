@@ -1,5 +1,6 @@
+use super::{responses_json_to_chat_json, transcode_responses_sse};
 use crate::error::ApiError;
-use crate::timeouts::{STREAM_INACTIVITY_TIMEOUT, with_inactivity_timeout};
+use crate::timeouts::{STREAM_INACTIVITY_TIMEOUT, map_body_error, with_inactivity_timeout};
 use crate::usage::UsageValues;
 use async_stream::stream;
 use bytes::Bytes;
@@ -7,6 +8,7 @@ use futures_util::{Stream, StreamExt as _};
 use nan_harness_coordinator::{
     AttemptOutcome, CaptureLeg, CaptureRequest, RequestLease, RetryDirective, TokenUsage,
 };
+use nan_harness_core::InferenceApi;
 use std::time::Duration;
 
 const FINAL_ERROR_BODY_LIMIT: usize = 64 * 1024;
@@ -14,11 +16,15 @@ const FINAL_ERROR_BODY_TIMEOUT: Duration = Duration::from_secs(2);
 const USAGE_OBSERVATION_LIMIT: usize = 64 * 1024;
 pub(crate) const FINAL_ERROR_FALLBACK_MESSAGE: &str = "NaN request failed";
 
+/// A NaN response whose successful body always reads as Chat Completions,
+/// whichever endpoint served it. Error bodies are left untouched: NaN uses the
+/// Chat error envelope on both endpoints.
 pub(crate) struct UpstreamResponse {
     response: reqwest::Response,
     lease: Option<RequestLease>,
     capture: Option<CaptureRequest>,
     usage: UsageParser,
+    api: InferenceApi,
 }
 
 pub(crate) struct CoordinatedBody {
@@ -159,12 +165,14 @@ impl UpstreamResponse {
         response: reqwest::Response,
         lease: Option<RequestLease>,
         capture: Option<CaptureRequest>,
+        api: InferenceApi,
     ) -> Self {
         Self {
             response,
             lease,
             capture,
             usage: UsageParser::default(),
+            api,
         }
     }
 
@@ -175,6 +183,7 @@ impl UpstreamResponse {
             lease: None,
             capture: None,
             usage: UsageParser::default(),
+            api: InferenceApi::ChatCompletions,
         }
     }
 
@@ -192,6 +201,7 @@ impl UpstreamResponse {
             mut lease,
             capture,
             usage: _,
+            api: _,
         } = self;
         let mut capture = FinalErrorCapture {
             capture,
@@ -218,14 +228,16 @@ impl UpstreamResponse {
         }
     }
 
-    pub(crate) async fn bytes(self) -> Result<Bytes, reqwest::Error> {
+    pub(crate) async fn bytes(self) -> Result<Bytes, ApiError> {
         let Self {
             response,
             mut lease,
             capture,
             usage,
+            api,
         } = self;
-        let result = response.bytes().await;
+        let translate = api == InferenceApi::Responses && response.status().is_success();
+        let result = response.bytes().await.map_err(map_body_error);
         if let Ok(bytes) = &result
             && let Some(capture) = &capture
         {
@@ -236,7 +248,11 @@ impl UpstreamResponse {
             .ok()
             .and_then(|bytes| parse_usage(bytes).or_else(|| usage.value()));
         complete_body(&mut lease, result.is_ok(), observed_usage).await;
-        result
+        if translate {
+            result.and_then(|bytes| responses_body_to_chat(&bytes))
+        } else {
+            result
+        }
     }
 
     pub(crate) fn into_coordinated_body(self) -> CoordinatedBody {
@@ -245,18 +261,41 @@ impl UpstreamResponse {
             lease,
             capture,
             usage,
+            api,
         } = self;
-        CoordinatedBody {
-            source: Box::pin(with_inactivity_timeout(
-                response.bytes_stream(),
-                STREAM_INACTIVITY_TIMEOUT,
-            )),
-            lease,
-            capture,
-            usage,
-            finished: None,
+        let provider = with_inactivity_timeout(response.bytes_stream(), STREAM_INACTIVITY_TIMEOUT);
+        match api {
+            InferenceApi::ChatCompletions => CoordinatedBody {
+                source: Box::pin(provider),
+                lease,
+                capture,
+                usage,
+                finished: None,
+            },
+            // Capture the provider's own Responses events; usage is then read
+            // from the transcoded Chat usage chunk.
+            InferenceApi::Responses => CoordinatedBody {
+                source: Box::pin(transcode_responses_sse(provider.inspect(move |chunk| {
+                    if let (Ok(bytes), Some(capture)) = (chunk, &capture) {
+                        capture.record(CaptureLeg::ProviderResponse, bytes);
+                    }
+                }))),
+                lease,
+                capture: None,
+                usage,
+                finished: None,
+            },
         }
     }
+}
+
+fn responses_body_to_chat(bytes: &[u8]) -> Result<Bytes, ApiError> {
+    let response = serde_json::from_slice(bytes)
+        .map_err(|error| ApiError::InvalidUpstream(error.to_string()))?;
+    let chat = responses_json_to_chat_json(&response)?;
+    serde_json::to_vec(&chat)
+        .map(Bytes::from)
+        .map_err(|error| ApiError::InvalidUpstream(error.to_string()))
 }
 
 async fn read_bounded_final_error_body(response: &mut reqwest::Response) -> Option<Vec<u8>> {

@@ -384,7 +384,12 @@ fn response(body: Body, capture: Option<CaptureRequest>) -> UpstreamResponse {
             .body(body)
             .expect("synthetic final response"),
     );
-    UpstreamResponse::new(response, None, capture)
+    UpstreamResponse::new(
+        response,
+        None,
+        capture,
+        nan_harness_core::InferenceApi::ChatCompletions,
+    )
 }
 
 fn padded_json(marker: &str, secret: &str, size: usize) -> Vec<u8> {
