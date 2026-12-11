@@ -15,7 +15,7 @@ use nan_harness_adapters::{
 };
 use nan_harness_core::launch_plan::{LaunchId, ObservabilityFormat};
 use nan_harness_core::model::{
-    ModelAvailability, ProfileSource, QualificationStatus, ReasoningSelection,
+    InferenceApi, ModelAvailability, ProfileSource, QualificationStatus, ReasoningSelection,
 };
 use nan_harness_core::{
     CodingModelProfile, DetectedHarness, HarnessAdapter, HarnessKind, LaunchPlan, PlanContext,
@@ -45,7 +45,8 @@ mod signals;
 mod tests;
 
 pub(crate) use arguments::{
-    direct_chat_gateway_disabled, harness_run_arguments, interactive_mode, validate_limit_request,
+    direct_chat_gateway_disabled, harness_run_arguments, interactive_mode,
+    validate_direct_chat_gateway_model, validate_limit_request,
 };
 pub(crate) use discovery::discover_or_install_harness;
 pub(crate) use harness::web_search_policy;

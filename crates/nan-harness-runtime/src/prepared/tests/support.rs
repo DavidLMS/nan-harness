@@ -1,4 +1,4 @@
-use nan_harness_core::model::ReasoningPolicy;
+use nan_harness_core::model::{InferenceApi, ReasoningPolicy};
 use nan_harness_core::{CodingModelProfile, ProfileSource, coding_model_profile};
 
 pub(super) fn model(id: &str) -> CodingModelProfile {
@@ -10,6 +10,7 @@ pub(super) fn model(id: &str) -> CodingModelProfile {
         max_output_tokens: 32_768,
         image_input: false,
         reasoning: ReasoningPolicy::Unknown,
+        inference_api: InferenceApi::ChatCompletions,
         source: ProfileSource::Generic,
     }
 }

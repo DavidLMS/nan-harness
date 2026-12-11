@@ -226,6 +226,7 @@ async fn prepare_desktop_launch(
             .or(remembered_model.as_deref()),
     )?
     .to_owned();
+    crate::runner::validate_direct_chat_gateway_model(&selected_model, arguments.no_chat_gateway)?;
     let context_limit = arguments
         .run
         .context

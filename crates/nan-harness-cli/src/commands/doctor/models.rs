@@ -379,6 +379,7 @@ mod tests {
             reasoning: ReasoningPolicy::Toggle {
                 default_enabled: false,
             },
+            inference_api: nan_harness_core::model::InferenceApi::ChatCompletions,
             source: ProfileSource::Bundled,
         };
 

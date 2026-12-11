@@ -1,8 +1,8 @@
 use super::{
-    GENERIC_CODING_MODEL_DESCRIPTION, GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS, KNOWN_CODING_MODELS,
-    ProfileSource, ReasoningEffort, ReasoningHint, ReasoningParameter, ReasoningPolicy,
-    ReasoningSelection, SupportedReasoningEfforts, coding_model_profile,
-    coding_models_from_provider_ids, known_coding_model,
+    CodingModelProfile, GENERIC_CODING_MODEL_DESCRIPTION, GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS,
+    InferenceApi, KNOWN_CODING_MODELS, ProfileSource, ReasoningEffort, ReasoningHint,
+    ReasoningParameter, ReasoningPolicy, ReasoningSelection, SupportedReasoningEfforts,
+    coding_model_profile, coding_models_from_provider_ids, known_coding_model,
 };
 use std::collections::BTreeSet;
 
@@ -438,6 +438,76 @@ fn effort_policy_loads_legacy_state_and_round_trips_new_controls() {
     for values in [serde_json::json!([]), serde_json::json!(["low", "low"])] {
         assert!(serde_json::from_value::<SupportedReasoningEfforts>(values).is_err());
     }
+}
+
+#[test]
+fn gpt_profiles_are_served_through_responses_with_documented_limits() {
+    let expected = [
+        ("gpt-6.1-sol", "NaN · GPT 6.1 Sol", false),
+        ("gpt-6.1-terra", "NaN · GPT 6.1 Terra", true),
+        ("gpt-6-astra", "NaN · GPT 6 Astra", false),
+    ];
+    for (id, display_name, supports_disabled) in expected {
+        let model = known_coding_model(id).expect("GPT profile");
+        assert_eq!(model.display_name, display_name);
+        assert_eq!(model.inference_api, InferenceApi::Responses);
+        assert_eq!(model.context_window, 1_050_000);
+        assert_eq!(model.max_output_tokens, 128_000);
+        assert!(model.image_input);
+        assert!(model.description.contains("tools"));
+        assert_eq!(
+            model.reasoning,
+            ReasoningPolicy::Effort {
+                supported: SupportedReasoningEfforts::ALL,
+                default: ReasoningEffort::Medium,
+                supports_disabled,
+            }
+        );
+    }
+}
+
+#[test]
+fn only_gpt_profiles_opt_into_the_responses_endpoint() {
+    for model in KNOWN_CODING_MODELS {
+        let expected = if model.id.starts_with("gpt-") {
+            InferenceApi::Responses
+        } else {
+            InferenceApi::ChatCompletions
+        };
+        assert_eq!(model.inference_api, expected, "{}", model.id);
+    }
+    assert_eq!(
+        CodingModelProfile::generic("future-model").inference_api,
+        InferenceApi::ChatCompletions
+    );
+    assert_eq!(
+        coding_model_profile("gpt-6-astra").unwrap().inference_api,
+        InferenceApi::Responses
+    );
+}
+
+#[test]
+fn profile_json_without_inference_api_deserializes_as_chat_completions() {
+    let persisted = serde_json::json!({
+        "id": "qwen3.6",
+        "displayName": "NaN · Qwen 3.6",
+        "description": "General reasoning · tools + vision · 256K",
+        "contextWindow": 262_144,
+        "maxOutputTokens": 65_536,
+        "imageInput": true,
+        "reasoning": {
+            "kind": "effort",
+            "supported": ["low", "medium", "high", "max"],
+            "default": "high",
+            "supportsDisabled": true
+        },
+        "source": "bundled"
+    });
+
+    let profile: CodingModelProfile =
+        serde_json::from_value(persisted).expect("profile persisted before inference_api");
+    assert_eq!(profile.inference_api, InferenceApi::ChatCompletions);
+    assert_eq!(profile.id, "qwen3.6");
 }
 
 #[test]

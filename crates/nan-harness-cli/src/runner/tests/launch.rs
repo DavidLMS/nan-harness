@@ -83,3 +83,37 @@ fn non_zero_exit_bookend_explains_failures_only() {
         None
     );
 }
+
+#[test]
+fn responses_only_models_are_rejected_for_direct_chat_completions() {
+    for model in ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra"] {
+        let error = validate_direct_chat_gateway_model(model, true)
+            .expect_err("direct NaN chat cannot serve tools for a Responses-only model");
+        assert!(
+            matches!(
+                error,
+                CliError::InvalidPlan(PlanError::InvalidField {
+                    field: "transport",
+                    ..
+                })
+            ),
+            "{model} should report the transport requirement"
+        );
+    }
+}
+
+#[test]
+fn chat_completions_models_are_allowed_without_the_gateway() {
+    for model in ["qwen3.6", "claude-opus-5-5", "future-model"] {
+        validate_direct_chat_gateway_model(model, true)
+            .expect("chat completions models can use direct NaN requests");
+    }
+}
+
+#[test]
+fn responses_models_are_allowed_through_the_local_gateway() {
+    for model in ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra"] {
+        validate_direct_chat_gateway_model(model, false)
+            .expect("the local gateway serves Responses models");
+    }
+}

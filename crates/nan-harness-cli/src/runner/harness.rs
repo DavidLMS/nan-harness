@@ -1,5 +1,6 @@
 use super::arguments::{
-    direct_chat_gateway_disabled, direct_chat_gateway_notice, validate_limit_request,
+    direct_chat_gateway_disabled, direct_chat_gateway_notice, validate_direct_chat_gateway_model,
+    validate_limit_request,
 };
 use super::discovery::{discovery_options, locate_or_install_harness};
 use super::models::{
@@ -80,6 +81,12 @@ pub(super) async fn run_simple_harness(
         kind,
         arguments.session_max_tokens,
         arguments.context,
+        mode.disable_direct_chat_gateway,
+    ) {
+        return Some(Err(error.into()));
+    }
+    if let Err(error) = validate_direct_chat_gateway_model(
+        &model_for_launch(kind, arguments).id,
         mode.disable_direct_chat_gateway,
     ) {
         return Some(Err(error.into()));
