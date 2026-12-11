@@ -85,10 +85,14 @@ pub(super) fn successful_selection(
     })
 }
 
+/// Picks a replacement for an unavailable implicit model. Models that the
+/// launch cannot run (see `direct_chat_gateway_accepts_model`) are skipped, so
+/// the fallback is a model that actually works or no fallback at all.
 pub(super) fn fallback_model(
     selected: &LaunchModel,
     error: &RuntimeError,
     models: &[CodingModelProfile],
+    disable_direct_chat_gateway: bool,
 ) -> Option<LaunchModel> {
     if !matches!(
         selected.source,
@@ -100,17 +104,17 @@ pub(super) fn fallback_model(
     if unavailable != selected.id {
         return None;
     }
+    let usable = |model: &&CodingModelProfile| {
+        model.id != selected.id
+            && available.contains(&model.id)
+            && known_coding_model(&model.id).is_some()
+            && arguments::direct_chat_gateway_accepts_model(&model.id, disable_direct_chat_gateway)
+    };
     let id = models
         .iter()
-        .filter(|model| model.id != selected.id && available.contains(&model.id))
-        .find(|model| model.id == DEFAULT_MODEL_ID && known_coding_model(&model.id).is_some())
-        .or_else(|| {
-            models.iter().find(|model| {
-                model.id != selected.id
-                    && available.contains(&model.id)
-                    && known_coding_model(&model.id).is_some()
-            })
-        })?
+        .filter(usable)
+        .find(|model| model.id == DEFAULT_MODEL_ID)
+        .or_else(|| models.iter().find(usable))?
         .id
         .clone();
     Some(LaunchModel {

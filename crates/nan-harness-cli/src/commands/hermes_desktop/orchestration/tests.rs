@@ -3,7 +3,9 @@ use super::{
     OwnershipReceipt, PROFILE_NAME, SessionMode, SessionReceipt, create_managed_profile,
     park_managed_profile, prepare_profile_session, read_optional_json, restore_session,
 };
-use nan_harness_core::{SecretRef, SecretStore, SecretValue};
+use crate::app::{Cli, Command};
+use crate::error::CliError;
+use nan_harness_core::{PlanError, SecretRef, SecretStore, SecretValue};
 use std::fs;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -345,4 +347,54 @@ async fn a_conflicting_profile_credential_releases_the_gateway_and_parks_the_pro
         USER_ENV
     );
     assert!(!paths.active_profile.exists());
+}
+
+fn dry_run_arguments(
+    extra: &[&str],
+) -> (
+    crate::app::HermesDesktopArgs,
+    DesktopPaths,
+    tempfile::TempDir,
+) {
+    let mut words = vec![
+        "nan-harness",
+        "hermes-desktop",
+        "--model",
+        "gpt-6.1-sol",
+        "--dry-run",
+    ];
+    words.extend_from_slice(extra);
+    let cli = Cli::try_parse_checked_from(words).expect("Hermes dry-run arguments should parse");
+    let Command::HermesDesktop(arguments) = cli.command else {
+        panic!("hermes should select the Desktop command");
+    };
+    let (root, paths) = paths();
+    (arguments, paths, root)
+}
+
+#[test]
+fn dry_run_reports_the_responses_only_model_rejection_like_a_real_launch() {
+    let (arguments, paths, _root) = dry_run_arguments(&["--no-chat-gateway"]);
+    let error = super::print_dry_run(&arguments, Path::new("."), &paths)
+        .expect_err("a Responses-only model cannot run through direct chat completions");
+    assert!(
+        matches!(
+            error,
+            CliError::InvalidPlan(PlanError::InvalidField {
+                field: "transport",
+                ..
+            })
+        ),
+        "dry-run should surface the same transport error as a launch"
+    );
+}
+
+#[test]
+fn dry_run_accepts_the_responses_only_model_through_the_local_gateway() {
+    let (arguments, paths, _root) = dry_run_arguments(&[]);
+    assert_eq!(
+        super::print_dry_run(&arguments, Path::new("."), &paths)
+            .expect("the local gateway serves Responses models"),
+        0
+    );
 }

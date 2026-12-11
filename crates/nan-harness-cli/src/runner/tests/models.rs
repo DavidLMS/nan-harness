@@ -375,7 +375,7 @@ fn implicit_fallback_prefers_default_then_live_bundled_models_only() {
         coding_model_profile("qwen4-35b-a3b").expect("default profile"),
     ];
     assert_eq!(
-        fallback_model(&selected, &error, &models),
+        fallback_model(&selected, &error, &models, false),
         Some(LaunchModel {
             id: "qwen4-35b-a3b".to_owned(),
             source: LaunchModelSource::Fallback,
@@ -387,7 +387,7 @@ fn implicit_fallback_prefers_default_then_live_bundled_models_only() {
         ..selected.clone()
     };
     assert_eq!(
-        fallback_model(&default_selected, &error, &models),
+        fallback_model(&default_selected, &error, &models, false),
         Some(LaunchModel {
             id: "qwen4-35b-a3b".to_owned(),
             source: LaunchModelSource::Fallback,
@@ -395,7 +395,7 @@ fn implicit_fallback_prefers_default_then_live_bundled_models_only() {
         })
     );
     assert_eq!(
-        fallback_model(&selected, &error, &models[..2]),
+        fallback_model(&selected, &error, &models[..2], false),
         Some(LaunchModel {
             id: "glm5.3-flash".to_owned(),
             source: LaunchModelSource::Fallback,
@@ -408,6 +408,6 @@ fn implicit_fallback_prefers_default_then_live_bundled_models_only() {
         source: LaunchModelSource::Explicit,
         ..selected.clone()
     };
-    assert_eq!(fallback_model(&explicit, &error, &models), None);
-    assert_eq!(fallback_model(&selected, &error, &models[..1]), None);
+    assert_eq!(fallback_model(&explicit, &error, &models, false), None);
+    assert_eq!(fallback_model(&selected, &error, &models[..1], false), None);
 }
