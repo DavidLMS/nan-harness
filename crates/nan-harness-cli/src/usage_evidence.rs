@@ -23,6 +23,7 @@ enum UsageEvidenceStatus {
     Unsupported,
     QuotaQwen38,
     QuotaDeepseekV4,
+    QuotaGpt61Terra,
 }
 
 impl UsageEvidenceStatus {
@@ -33,6 +34,7 @@ impl UsageEvidenceStatus {
             Self::Unsupported => b"{\"schemaVersion\":1,\"status\":\"unsupported\"}\n",
             Self::QuotaQwen38 => b"{\"schemaVersion\":1,\"status\":\"quota-qwen38\"}\n",
             Self::QuotaDeepseekV4 => b"{\"schemaVersion\":1,\"status\":\"quota-deepseek-v4\"}\n",
+            Self::QuotaGpt61Terra => b"{\"schemaVersion\":1,\"status\":\"quota-gpt-6-1-terra\"}\n",
         }
     }
 }
@@ -69,8 +71,10 @@ fn quota_status(report: &ExecutionReport) -> Option<UsageEvidenceStatus> {
         if diagnostic.reason == BridgeDiagnosticReason::ReasoningAdjusted {
             continue;
         }
-        if diagnostic.endpoint != BridgeEndpoint::Responses
-            || diagnostic.reason != BridgeDiagnosticReason::UpstreamStatus
+        if !matches!(
+            diagnostic.endpoint,
+            BridgeEndpoint::Responses | BridgeEndpoint::Messages
+        ) || diagnostic.reason != BridgeDiagnosticReason::UpstreamStatus
             || diagnostic.http_status != Some(402)
         {
             return None;
@@ -78,6 +82,7 @@ fn quota_status(report: &ExecutionReport) -> Option<UsageEvidenceStatus> {
         let status = match diagnostic.model_id.as_deref()? {
             "qwen3.8-flash" => UsageEvidenceStatus::QuotaQwen38,
             "deepseek-v4-flash" => UsageEvidenceStatus::QuotaDeepseekV4,
+            "gpt-6.1-terra" => UsageEvidenceStatus::QuotaGpt61Terra,
             _ => return None,
         };
         if quota_status.is_some_and(|previous| previous != status) {
@@ -337,5 +342,36 @@ mod tests {
         report.bridge_diagnostics[0].model_id = Some("qwen3.6".into());
         write_report(&report, Some(destination.as_os_str())).unwrap();
         assert!(!destination.exists());
+    }
+
+    #[test]
+    fn quota_evidence_accepts_gpt_provider_402_from_either_bridge_endpoint() {
+        use nan_harness_runtime::{BridgeDiagnostic, BridgeDiagnosticReason, BridgeEndpoint};
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("quota.json");
+        let mut report = report(ExecutionOutcome::Failed, None);
+        for endpoint in [BridgeEndpoint::Responses, BridgeEndpoint::Messages] {
+            report.bridge_diagnostics = vec![BridgeDiagnostic {
+                code: "NH-BRIDGE-104",
+                reason: BridgeDiagnosticReason::UpstreamStatus,
+                http_status: Some(402),
+                endpoint,
+                model_id: Some("gpt-6.1-terra".into()),
+                requested_reasoning: None,
+                model_policy: None,
+                timeout_phase: None,
+                recovery_outcome: None,
+                attempt: None,
+                priority: None,
+                cache_replay_detected: None,
+                cache_bypass_attempted: None,
+            }];
+            write_report(&report, Some(destination.as_os_str())).unwrap();
+            assert_eq!(
+                fs::read_to_string(&destination).unwrap(),
+                "{\"schemaVersion\":1,\"status\":\"quota-gpt-6-1-terra\"}\n"
+            );
+            fs::remove_file(&destination).unwrap();
+        }
     }
 }
