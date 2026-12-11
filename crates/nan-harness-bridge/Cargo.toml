@@ -19,8 +19,8 @@ eventsource-stream.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 httpdate.workspace = true
-nan-harness-core = { path = "../nan-harness-core", version = "0.1.38" }
-nan-harness-coordinator = { path = "../nan-harness-coordinator", version = "0.1.38" }
+nan-harness-core = { path = "../nan-harness-core", version = "0.1.39" }
+nan-harness-coordinator = { path = "../nan-harness-coordinator", version = "0.1.39" }
 nan-harness-search = { path = "../nan-harness-search", version = "0.1.5" }
 reqwest.workspace = true
 serde.workspace = true
@@ -32,7 +32,7 @@ tokio.workspace = true
 tokio-util.workspace = true
 
 [dev-dependencies]
-nan-harness-test-support = { path = "../nan-harness-test-support", version = "0.1.38" }
+nan-harness-test-support = { path = "../nan-harness-test-support", version = "0.1.39" }
 tokio = { workspace = true, features = ["test-util"] }
 tempfile.workspace = true
 

@@ -7,6 +7,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.39] - 2026-12-11
+
 ### Added
 
 - Add bundled profiles for Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5, with 1M
@@ -1298,7 +1300,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   startup update prompts, daily compatibility canaries, and a monotonic remote
   verification feed.
 
-[Unreleased]: https://github.com/DavidLMS/nan-harness/compare/v0.1.38...HEAD
+[Unreleased]: https://github.com/DavidLMS/nan-harness/compare/v0.1.39...HEAD
+[0.1.39]: https://github.com/DavidLMS/nan-harness/compare/v0.1.38...v0.1.39
 [0.1.38]: https://github.com/DavidLMS/nan-harness/compare/v0.1.37...v0.1.38
 [0.1.37]: https://github.com/DavidLMS/nan-harness/compare/v0.1.36...v0.1.37
 [0.1.36]: https://github.com/DavidLMS/nan-harness/compare/v0.1.35...v0.1.36
