@@ -5,6 +5,10 @@ use crate::timeouts::{
 use crate::upstream_capture::record_json;
 mod attempt;
 mod response;
+// Routing NaN's Responses-only models through NanClient follows; until then
+// only the translators' own tests use them.
+#[cfg_attr(not(test), expect(dead_code, reason = "NanClient wiring follows"))]
+mod responses_request;
 
 pub(crate) use attempt::{RetryLease, UpstreamAttempt};
 use nan_harness_coordinator::{
