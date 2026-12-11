@@ -1,0 +1,36 @@
+data: {"type":"response.created","response":{"id":"resp_1","created_at":1796999451,"model":"gpt-6.1-terra","object":"response","output":[],"status":"in_progress"},"sequence_number":0,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.in_progress","response":{"id":"resp_1","created_at":1796999451,"model":"gpt-6.1-terra","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"rs_1","type":"reasoning","summary":[],"status":"in_progress"},"sequence_number":2,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.reasoning_summary_part.added","item_id":"rs_1","output_index":0,"summary_index":0,"part":{"type":"summary_text","text":""},"sequence_number":3,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.reasoning_summary_text.delta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":"**Calculating factors**\n\nI’m thinking about how to factor 360, breaking it down into its prime factors: 360 equals 2^3 * 3^","sequence_number":4,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.reasoning_summary_text.delta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":"2 * 5. From this, I’m recognizing that I need to compute the factors as 4 (from 2^3)","sequence_number":29,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.reasoning_summary_text.delta","item_id":"rs_1","output_index":0,"summary_index":0,"delta":" times 3 (from 3^2) times 2, which equals 24. So, I only need the number for clarity.","sequence_number":54,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.reasoning_summary_text.done","item_id":"rs_1","output_index":0,"summary_index":0,"text":"**Calculating factors**\n\nI’m thinking about how to factor 360, breaking it down into its prime factors: 360 equals 2^3 * 3^2 * 5. From this, I’m recognizing that I need to compute the factors as 4 (from 2^3) times 3 (from 3^2) times 2, which equals 24. So, I only need the number for clarity.","sequence_number":79,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.reasoning_summary_part.done","item_id":"rs_1","output_index":0,"summary_index":0,"part":{"type":"summary_text","text":"**Calculating factors**\n\nI’m thinking about how to factor 360, breaking it down into its prime factors: 360 equals 2^3 * 3^2 * 5. From this, I’m recognizing that I need to compute the factors as 4 (from 2^3) times 3 (from 3^2) times 2, which equals 24. So, I only need the number for clarity."},"sequence_number":80,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"**Calculating factors**\n\nI’m thinking about how to factor 360, breaking it down into its prime factors: 360 equals 2^3 * 3^2 * 5. From this, I’m recognizing that I need to compute the factors as 4 (from 2^3) times 3 (from 3^2) times 2, which equals 24. So, I only need the number for clarity."}],"status":"completed","encrypted_content":"gAAAA-redacted"},"sequence_number":81,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_item.added","output_index":1,"item":{"id":"msg_1","type":"message","role":"assistant","status":"in_progress","content":[]},"sequence_number":82,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.content_part.added","item_id":"msg_1","output_index":1,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]},"sequence_number":83,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":1,"content_index":0,"delta":"24","logprobs":[],"sequence_number":84,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_text.done","item_id":"msg_1","output_index":1,"content_index":0,"text":"24","logprobs":[],"sequence_number":85,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.content_part.done","item_id":"msg_1","output_index":1,"content_index":0,"part":{"type":"output_text","text":"24","annotations":[]},"sequence_number":86,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_item.done","output_index":1,"item":{"id":"msg_1","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"24","annotations":[]}],"phase":"final_answer"},"sequence_number":87,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.completed","response":{"id":"resp_1","created_at":1796999451,"model":"gpt-6.1-terra","object":"response","output":[{"id":"rs_1","type":"reasoning","summary":[{"type":"summary_text","text":"**Calculating factors**\n\nI’m thinking about how to factor 360, breaking it down into its prime factors: 360 equals 2^3 * 3^2 * 5. From this, I’m recognizing that I need to compute the factors as 4 (from 2^3) times 3 (from 3^2) times 2, which equals 24. So, I only need the number for clarity."}],"status":"completed","encrypted_content":"gAAAA-redacted"},{"id":"msg_1","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"24","annotations":[]}],"phase":"final_answer"}],"status":"completed","usage":{"input_tokens":26,"input_tokens_details":{"cached_tokens":0},"output_tokens":39,"output_tokens_details":{"reasoning_tokens":32},"total_tokens":65}},"sequence_number":88,"model":"gpt-6.1-terra"}
+
+data: [DONE]
+

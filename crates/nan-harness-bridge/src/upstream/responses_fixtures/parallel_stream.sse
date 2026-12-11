@@ -1,0 +1,24 @@
+data: {"type":"response.created","response":{"id":"resp_1","created_at":1796999428,"model":"gpt-6.1-terra","object":"response","output":[],"status":"in_progress"},"sequence_number":0,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.in_progress","response":{"id":"resp_1","created_at":1796999428,"model":"gpt-6.1-terra","object":"response","output":[],"status":"in_progress"},"sequence_number":1,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"get_weather","arguments":"","status":"in_progress"},"sequence_number":2,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.function_call_arguments.delta","item_id":"fc_1","output_index":0,"delta":"{\"city\":\"Madrid\"}","sequence_number":3,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.function_call_arguments.done","item_id":"fc_1","output_index":0,"arguments":"{\"city\":\"Madrid\"}","sequence_number":4,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_item.done","output_index":0,"item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"get_weather","arguments":"{\"city\":\"Madrid\"}","status":"completed"},"sequence_number":5,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_item.added","output_index":1,"item":{"id":"fc_2","type":"function_call","call_id":"call_2","name":"get_weather","arguments":"","status":"in_progress"},"sequence_number":6,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.function_call_arguments.delta","item_id":"fc_2","output_index":1,"delta":"{\"city\":\"Paris\"}","sequence_number":7,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.function_call_arguments.done","item_id":"fc_2","output_index":1,"arguments":"{\"city\":\"Paris\"}","sequence_number":8,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.output_item.done","output_index":1,"item":{"id":"fc_2","type":"function_call","call_id":"call_2","name":"get_weather","arguments":"{\"city\":\"Paris\"}","status":"completed"},"sequence_number":9,"model":"gpt-6.1-terra"}
+
+data: {"type":"response.completed","response":{"id":"resp_1","created_at":1796999428,"model":"gpt-6.1-terra","object":"response","output":[{"id":"fc_1","type":"function_call","call_id":"call_1","name":"get_weather","arguments":"{\"city\":\"Madrid\"}","status":"completed"},{"id":"fc_2","type":"function_call","call_id":"call_2","name":"get_weather","arguments":"{\"city\":\"Paris\"}","status":"completed"}],"status":"completed","usage":{"input_tokens":57,"input_tokens_details":{"cached_tokens":0},"output_tokens":48,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":105}},"sequence_number":10,"model":"gpt-6.1-terra"}
+
+data: [DONE]
+

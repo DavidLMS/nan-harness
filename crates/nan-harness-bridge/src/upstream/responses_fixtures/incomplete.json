@@ -1,0 +1,50 @@
+{
+ "id": "resp_1",
+ "created_at": 1796996167,
+ "error": null,
+ "incomplete_details": {
+  "reason": "max_output_tokens"
+ },
+ "instructions": null,
+ "metadata": null,
+ "model": "gpt-6.1-terra",
+ "object": "response",
+ "output": [
+  {
+   "id": "rs_1",
+   "type": "reasoning",
+   "summary": [],
+   "status": "completed",
+   "encrypted_content": "gAAAA-redacted"
+  }
+ ],
+ "parallel_tool_calls": null,
+ "temperature": null,
+ "tool_choice": null,
+ "tools": null,
+ "top_p": null,
+ "max_output_tokens": null,
+ "previous_response_id": null,
+ "reasoning": null,
+ "status": "incomplete",
+ "text": null,
+ "truncation": null,
+ "usage": {
+  "input_tokens": 15,
+  "input_tokens_details": {
+   "audio_tokens": null,
+   "cached_tokens": 0,
+   "text_tokens": null
+  },
+  "output_tokens": 16,
+  "output_tokens_details": {
+   "audio_tokens": null,
+   "reasoning_tokens": 16,
+   "text_tokens": null
+  },
+  "total_tokens": 31,
+  "cost": null
+ },
+ "user": null,
+ "store": null
+}
