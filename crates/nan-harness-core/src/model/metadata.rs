@@ -1,4 +1,5 @@
 use super::reasoning::{ReasoningEffort, ReasoningPolicy, SupportedReasoningEfforts};
+use serde::{Deserialize, Serialize};
 
 pub const CLAUDE_GATEWAY_MODEL_PREFIX: &str = "anthropic/nan/";
 pub const CLAUDE_AUTO_MODE_COMPATIBILITY_ALIAS: &str = "opus";
@@ -17,7 +18,7 @@ pub const KNOWN_NON_CODING_MODELS: [&str; 7] = [
     "qwen-image-2.1",
     "minimax-h3",
 ];
-pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
+pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 21] = [
     CodingModelMetadata {
         id: "qwen3.6",
         display_name: "NaN · Qwen 3.6",
@@ -25,6 +26,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 262_144,
         max_output_tokens: 65_536,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Effort {
             supported: SupportedReasoningEfforts::ALL,
             default: ReasoningEffort::High,
@@ -41,6 +43,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 262_144,
         max_output_tokens: 65_536,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Toggle {
             default_enabled: true,
         },
@@ -52,6 +55,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         // NaN currently accepts the thinking parameter but does not honor its
         // enabled/disabled value. Do not expose a misleading disable control.
         reasoning: ReasoningPolicy::AlwaysOn,
@@ -63,6 +67,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 262_144,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::AlwaysOn,
     },
     CodingModelMetadata {
@@ -74,6 +79,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 131_072,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Toggle {
             default_enabled: true,
         },
@@ -85,6 +91,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 262_144,
         max_output_tokens: 65_536,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Effort {
             supported: SupportedReasoningEfforts::ALL,
             default: ReasoningEffort::High,
@@ -98,6 +105,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Effort {
             supported: SupportedReasoningEfforts::ALL,
             default: ReasoningEffort::Medium,
@@ -113,6 +121,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS,
         image_input: false,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Effort {
             supported: SupportedReasoningEfforts::ALL,
             default: ReasoningEffort::Medium,
@@ -130,6 +139,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_048_576,
         max_output_tokens: 131_072,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Effort {
             supported: SupportedReasoningEfforts::LOW_HIGH_MAX,
             default: ReasoningEffort::High,
@@ -146,6 +156,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 1_000_000,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Unknown,
     },
     CodingModelMetadata {
@@ -155,6 +166,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 131_072,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Unknown,
     },
     CodingModelMetadata {
@@ -164,6 +176,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 393_216,
         image_input: false,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Unknown,
     },
     CodingModelMetadata {
@@ -173,6 +186,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 65_536,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Unknown,
     },
     // NaN /v1/models (2026-11-16) advertises these chat models and exact limits.
@@ -185,6 +199,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 64_000,
         image_input: false,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Unknown,
     },
     CodingModelMetadata {
@@ -194,6 +209,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 131_000,
         image_input: false,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Unknown,
     },
     // NaN model sheets: https://nan.builders/docs/models (2026-12-11).
@@ -207,6 +223,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 128_000,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Effort {
             supported: SupportedReasoningEfforts::ALL,
             default: ReasoningEffort::High,
@@ -220,6 +237,7 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 128_000,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Effort {
             supported: SupportedReasoningEfforts::ALL,
             default: ReasoningEffort::High,
@@ -233,13 +251,72 @@ pub const KNOWN_CODING_MODELS: [CodingModelMetadata; 18] = [
         context_window: 1_000_000,
         max_output_tokens: 128_000,
         image_input: true,
+        inference_api: InferenceApi::ChatCompletions,
         reasoning: ReasoningPolicy::Effort {
             supported: SupportedReasoningEfforts::ALL,
             default: ReasoningEffort::High,
             supports_disabled: true,
         },
     },
+    // NaN model sheets: https://nan.builders/docs/models (2026-12-11).
+    // GPT profiles accept tools only on /v1/responses. NaN documents no default
+    // reasoning level; Medium is a maintainer choice.
+    CodingModelMetadata {
+        id: "gpt-6.1-sol",
+        display_name: "NaN · GPT 6.1 Sol",
+        description: "Agentic coding · tools + vision · 1M context",
+        context_window: 1_050_000,
+        max_output_tokens: 128_000,
+        image_input: true,
+        inference_api: InferenceApi::Responses,
+        reasoning: ReasoningPolicy::Effort {
+            supported: SupportedReasoningEfforts::ALL,
+            default: ReasoningEffort::Medium,
+            supports_disabled: false,
+        },
+    },
+    // NaN model sheets: https://nan.builders/docs/models (2026-12-11).
+    CodingModelMetadata {
+        id: "gpt-6.1-terra",
+        display_name: "NaN · GPT 6.1 Terra",
+        description: "Agentic coding · tools + vision · 1M context",
+        context_window: 1_050_000,
+        max_output_tokens: 128_000,
+        image_input: true,
+        inference_api: InferenceApi::Responses,
+        reasoning: ReasoningPolicy::Effort {
+            supported: SupportedReasoningEfforts::ALL,
+            default: ReasoningEffort::Medium,
+            supports_disabled: true,
+        },
+    },
+    // NaN model sheets: https://nan.builders/docs/models (2026-12-11).
+    CodingModelMetadata {
+        id: "gpt-6-astra",
+        display_name: "NaN · GPT 6 Astra",
+        description: "Agentic coding · tools + vision · 1M context",
+        context_window: 1_050_000,
+        max_output_tokens: 128_000,
+        image_input: true,
+        inference_api: InferenceApi::Responses,
+        reasoning: ReasoningPolicy::Effort {
+            supported: SupportedReasoningEfforts::ALL,
+            default: ReasoningEffort::Medium,
+            supports_disabled: false,
+        },
+    },
 ];
+
+/// NaN upstream endpoint that serves a model.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum InferenceApi {
+    /// NaN /v1/chat/completions.
+    #[default]
+    ChatCompletions,
+    /// NaN /v1/responses.
+    Responses,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CodingModelMetadata {
@@ -250,4 +327,8 @@ pub struct CodingModelMetadata {
     pub max_output_tokens: u64,
     pub image_input: bool,
     pub reasoning: ReasoningPolicy,
+    /// NaN upstream endpoint this model must be called through. Models on
+    /// `Responses` accept tools only there, so the bridge must not fall back
+    /// to /v1/chat/completions for them.
+    pub inference_api: InferenceApi,
 }

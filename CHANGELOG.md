@@ -12,6 +12,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Add bundled profiles for Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5, with 1M
   context, image input, and reasoning that can be turned off, and for GLM 5.4,
   with 1M context, image input, and low, high, and max reasoning levels.
+- Add GPT 6.1 Sol, GPT 6.1 Terra and GPT 6 Astra profiles, with 1M context and
+  image input. nan-harness serves them through its local gateway, which calls
+  NaN's Responses API, so they are not available with `--no-chat-gateway`.
 
 ### Changed
 

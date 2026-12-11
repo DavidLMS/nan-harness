@@ -1,6 +1,6 @@
 use super::metadata::{
     CodingModelMetadata, GENERIC_CODING_MODEL_CONTEXT_WINDOW, GENERIC_CODING_MODEL_DESCRIPTION,
-    GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS,
+    GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS, InferenceApi,
 };
 use super::reasoning::ReasoningPolicy;
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,10 @@ pub struct CodingModelProfile {
     pub max_output_tokens: u64,
     pub image_input: bool,
     pub reasoning: ReasoningPolicy,
+    /// NaN upstream endpoint this model must be called through. Missing in
+    /// profiles persisted before this field existed, which keep chat completions.
+    #[serde(default)]
+    pub inference_api: InferenceApi,
     pub source: ProfileSource,
 }
 
@@ -29,6 +33,7 @@ impl CodingModelProfile {
             max_output_tokens: GENERIC_CODING_MODEL_MAX_OUTPUT_TOKENS,
             image_input: false,
             reasoning: ReasoningPolicy::Unknown,
+            inference_api: InferenceApi::ChatCompletions,
             source: ProfileSource::Generic,
         }
     }
@@ -44,6 +49,7 @@ impl From<&CodingModelMetadata> for CodingModelProfile {
             max_output_tokens: metadata.max_output_tokens,
             image_input: metadata.image_input,
             reasoning: metadata.reasoning,
+            inference_api: metadata.inference_api,
             source: ProfileSource::Bundled,
         }
     }

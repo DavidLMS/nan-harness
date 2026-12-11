@@ -260,6 +260,12 @@ fn desktop_model_priority(model_id: &str) -> usize {
         "glm5.3-flash" => 7,
         "glm5.3" => 8,
         "glm5.4" => 9,
+        "claude-opus-5-5" => 10,
+        "claude-sonnet-5-5" => 11,
+        "claude-haiku-5-5" => 12,
+        "gpt-6.1-sol" => 13,
+        "gpt-6.1-terra" => 14,
+        "gpt-6-astra" => 15,
         _ => usize::MAX,
     }
 }
