@@ -1,7 +1,9 @@
 //! Chat Completions harnesses reach NaN's Responses-only GPT models through the
 //! loopback gateway, which translates them to `/v1/responses` and back.
 
-use axum::http::StatusCode;
+use axum::Router;
+use axum::http::{StatusCode, header};
+use axum::routing::post;
 use nan_harness_bridge::{
     ChatCompletionsBridgeConfig, ModelUsageSnapshot, RunningBridge, spawn_chat_completions,
 };
@@ -13,6 +15,7 @@ use nan_harness_test_support::scripted_provider::{
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
 
 const GPT: &str = "gpt-6.1-terra";
 const FINAL_MARKER: &str = "GPT_CHAT_FINAL";
@@ -310,4 +313,101 @@ async fn gpt_quota_error_is_reported_like_the_other_bridges() {
     assert!(diagnostics.try_recv().is_err());
     assert_eq!(servers.provider.responses_requests().len(), 1);
     servers.shutdown().await;
+}
+
+/// Serves one fixed `/v1/responses` SSE body, for streams the scripted provider
+/// cannot produce, and returns the gateway in front of it.
+async fn gateway_with_responses_stream(body: &'static str) -> (RunningBridge, JoinHandle<()>) {
+    let upstream = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("upstream should bind");
+    let address = upstream.local_addr().expect("upstream address");
+    let app = Router::new().route(
+        "/v1/responses",
+        post(move || async move { ([(header::CONTENT_TYPE, "text/event-stream")], body) }),
+    );
+    let task = tokio::spawn(async move {
+        axum::serve(upstream, app)
+            .await
+            .expect("upstream should serve");
+    });
+    let bridge = spawn_chat_completions(
+        TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bridge should bind"),
+        ChatCompletionsBridgeConfig {
+            launch_id: "chat_gpt_invalid_stream_test".to_owned(),
+            provider_base_url: format!("http://{address}/v1"),
+            model_id: GPT.to_owned(),
+            provider_api_key: Arc::new(SecretValue::new("provider-secret").expect("key")),
+            session_token: Arc::new(SecretValue::new("local-session-token").expect("token")),
+            web_search_enabled: false,
+            search_config: None,
+            session_max_tokens: None,
+        },
+    )
+    .expect("bridge should start");
+    (bridge, task)
+}
+
+async fn assert_invalid_stream_ends_with_chat_error(upstream_body: &'static str, detail: &str) {
+    let (mut bridge, upstream) = gateway_with_responses_stream(upstream_body).await;
+    let mut diagnostics = bridge.take_diagnostics();
+
+    let response = reqwest::Client::new()
+        .post(format!("{}/v1/chat/completions", bridge.base_url()))
+        .bearer_auth("local-session-token")
+        .json(&chat_request(
+            GPT,
+            true,
+            &json!([{"role": "user", "content": "hello"}]),
+        ))
+        .send()
+        .await
+        .expect("chat request should complete");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.text().await.expect("the body should end cleanly");
+    let frames = sse_frames(&body);
+    let error = frames
+        .last()
+        .and_then(|frame| frame.get("error"))
+        .expect("the stream should end with a Chat error chunk");
+    assert_eq!(error["type"], "api_error");
+    assert!(
+        error["message"]
+            .as_str()
+            .is_some_and(|message| message.contains(detail)),
+        "{body}"
+    );
+    assert!(!frames.contains(&Value::from("[DONE]")));
+    let diagnostic = diagnostics.recv().await.expect("stream diagnostic");
+    assert_eq!(
+        diagnostic.reason,
+        nan_harness_bridge::BridgeDiagnosticReason::InvalidUpstreamResponse
+    );
+    assert_eq!(error["code"], diagnostic.code);
+    bridge.shutdown();
+    bridge.wait().await.expect("bridge should stop");
+    upstream.abort();
+}
+
+#[tokio::test]
+async fn gpt_truncated_stream_ends_with_a_chat_error_chunk() {
+    assert_invalid_stream_ends_with_chat_error(
+        concat!(
+            r#"data: {"type":"response.created","sequence_number":0,"model":"gpt-6.1-terra","response":{"id":"resp_cut","created_at":1,"model":"gpt-6.1-terra","status":"in_progress","output":[]}}"#,
+            "\n\n",
+            r#"data: {"type":"response.output_text.delta","sequence_number":1,"item_id":"msg_cut","output_index":0,"content_index":0,"delta":"partial"}"#,
+            "\n\n",
+        ),
+        "ended before the response completed",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn gpt_malformed_stream_ends_with_a_chat_error_chunk() {
+    assert_invalid_stream_ends_with_chat_error("data: {not json\n\n", "invalid streaming JSON")
+        .await;
 }

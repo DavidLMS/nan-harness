@@ -298,6 +298,7 @@ async fn response_to_axum(
     let guard = usage_model_id
         .filter(|_| status.is_success())
         .map(|model_id| RequestUsageGuard::new(&usage, model_id));
+    let responses_route = shape.api == InferenceApi::Responses;
     let body = stream! {
         let mut observer = UsageObserver::new(streaming, guard);
         futures_util::pin_mut!(source);
@@ -313,7 +314,14 @@ async fn response_to_axum(
                         &error,
                         BridgeEndpoint::Messages,
                     ));
-                    yield Err(std::io::Error::other("upstream response body failed"));
+                    // A truncated or malformed Responses stream ends like a
+                    // failed response: one Chat error chunk and no [DONE].
+                    // Transport failures still abort the body.
+                    if responses_route && matches!(error, ApiError::InvalidUpstream(_)) {
+                        yield Ok(chat_error_chunk(&error));
+                    } else {
+                        yield Err(std::io::Error::other("upstream response body failed"));
+                    }
                     return;
                 }
             }
@@ -386,6 +394,16 @@ async fn read_responses_body(
         payload.extend_from_slice(&chunk);
     }
     Ok(payload)
+}
+
+fn chat_error_chunk(error: &ApiError) -> Bytes {
+    let chunk = serde_json::json!({"error": {
+        "message": format!("{error} [{}]", error.code()),
+        "type": "api_error",
+        "code": error.code(),
+        "param": null,
+    }});
+    Bytes::from(format!("data: {chunk}\n\n"))
 }
 
 fn single_chunk(chunk: Bytes) -> ProxySource {
