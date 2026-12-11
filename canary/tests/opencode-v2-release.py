@@ -31,6 +31,16 @@ class Qualification(unittest.TestCase):
                 self.assertEqual(report["outcome"], "passed")
                 self.assertEqual(report["tagCommit"], args.tag_commit)
                 self.assertEqual(report["generation"], 2)
+                self.assertNotIn("detail", report)
+                # Unix probes add the GPT Responses round-trip and report its evidence.
+                for evidence in gate.cell.EXTRA_MODEL_DETAILS.values():
+                    live.return_value = gate.cell.CheckResult(1, evidence)
+                    report = gate.qualify(args)
+                    self.assertEqual(report["outcome"], "passed")
+                    self.assertEqual(report["detail"], evidence)
+                live.return_value = gate.cell.CheckResult(2, "retried")
+                with self.assertRaises(ValueError):
+                    gate.qualify(args)
                 live.return_value = 0
                 with self.assertRaises(ValueError):
                     gate.qualify(args)

@@ -39,13 +39,23 @@ def qualify(args):
     cell.install(probe, state)
     if state["harness"].get("version") != VERSION:
         raise ValueError("V2 installation version mismatch")
-    if args.mode == "live" and cell.live(probe, {}) != 1:
-        raise ValueError("V2 live qualification incomplete")
-    return {"schemaVersion": 1, "generation": 2, "harnessVersion": VERSION,
-            "tagCommit": args.tag_commit, "workflowCommit": args.workflow_commit,
-            "binarySha256": cell.digest(binary), "system": args.system,
-            "architecture": architecture, "model": args.model,
-            "mode": args.mode, "outcome": "passed"}
+    detail = None
+    if args.mode == "live":
+        # Unix OpenCode probes also check the GPT Responses model and then
+        # return a CheckResult carrying that closed evidence detail.
+        result = cell.live(probe, {})
+        if isinstance(result, cell.CheckResult):
+            result, detail = result.attempts, result.detail
+        if result != 1:
+            raise ValueError("V2 live qualification incomplete")
+    report = {"schemaVersion": 1, "generation": 2, "harnessVersion": VERSION,
+              "tagCommit": args.tag_commit, "workflowCommit": args.workflow_commit,
+              "binarySha256": cell.digest(binary), "system": args.system,
+              "architecture": architecture, "model": args.model,
+              "mode": args.mode, "outcome": "passed"}
+    if detail is not None:
+        report["detail"] = detail
+    return report
 
 
 def main():
