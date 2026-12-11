@@ -269,3 +269,50 @@ fn new_nan_models_keep_claude_in_gateway_discovery_mode() {
     assert!(!rendered.contains("qwen3.8-flash"));
     assert!(!rendered.contains("glm5.3-flash"));
 }
+
+#[test]
+fn nan_claude_models_never_fill_claude_family_slots() {
+    // Claude Code sends its background requests to the Haiku and Sonnet slots;
+    // NaN's paid Claude models must stay reachable only by explicit selection.
+    let models = [
+        coding_model_profile("qwen4-35b-a3b").expect("known coding model"),
+        coding_model_profile("claude-opus-5-5").expect("known coding model"),
+        coding_model_profile("claude-sonnet-5-5").expect("known coding model"),
+        coding_model_profile("claude-haiku-5-5").expect("known coding model"),
+    ];
+    let rendered = render_model_catalogs(
+        &claude_model_picker_settings_template_for("anthropic/nan/claude-opus-5-5"),
+        "https://nan.invalid/v1",
+        "claude-opus-5-5",
+        Some(&models),
+    )
+    .expect("Claude settings should render");
+    let settings: serde_json::Value =
+        serde_json::from_str(&rendered).expect("rendered settings should be valid JSON");
+    let environment = settings["env"].as_object().expect("environment object");
+
+    assert_eq!(
+        environment["ANTHROPIC_MODEL"],
+        "anthropic/nan/claude-opus-5-5"
+    );
+    assert_eq!(
+        environment["ANTHROPIC_DEFAULT_OPUS_MODEL"],
+        "anthropic/nan/qwen4-35b-a3b"
+    );
+    for absent in [
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "ANTHROPIC_CUSTOM_MODEL_OPTION",
+    ] {
+        assert!(!environment.contains_key(absent), "{absent}");
+    }
+    let options = settings["modelPicker"]["options"]
+        .as_array()
+        .expect("picker options");
+    for model in ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] {
+        let gateway_id = format!("anthropic/nan/{model}");
+        assert!(options.iter().any(|option| option["model"] == gateway_id));
+        assert!(!options.iter().any(|option| option["model"] == model));
+    }
+}

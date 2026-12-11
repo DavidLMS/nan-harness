@@ -403,6 +403,67 @@ mod tests {
     }
 
     #[test]
+    fn catalog_routes_nan_claude_models_only_by_gateway_id() {
+        let catalog = ClaudeModelCatalog::from_provider_ids(
+            [
+                "qwen3.6",
+                "claude-opus-5-5",
+                "claude-sonnet-5-5",
+                "claude-haiku-5-5",
+            ]
+            .into_iter()
+            .map(str::to_owned),
+            "qwen3.6",
+        )
+        .expect("catalog should build");
+
+        for model in ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] {
+            let gateway_id = format!("anthropic/nan/{model}");
+            assert_eq!(
+                catalog.resolve(&gateway_id).map(ClaudeModel::provider_id),
+                Some(model)
+            );
+            // Claude Code's own native IDs, including background Haiku calls,
+            // keep the selected model even when NaN serves the same ID.
+            assert_eq!(
+                catalog.resolve(model).map(ClaudeModel::provider_id),
+                Some("qwen3.6")
+            );
+        }
+        assert_eq!(
+            catalog
+                .resolve("claude-haiku-4-5-20251001")
+                .map(ClaudeModel::provider_id),
+            Some("qwen3.6")
+        );
+    }
+
+    #[test]
+    fn desktop_catalog_routes_nan_claude_models_only_by_opaque_id() {
+        let catalog = ClaudeModelCatalog::for_desktop(
+            nan_harness_core::coding_models_from_provider_ids(
+                ["qwen3.6", "claude-opus-5-5", "claude-haiku-5-5"]
+                    .into_iter()
+                    .map(str::to_owned),
+            ),
+            Some("qwen3.6"),
+        )
+        .expect("catalog should build");
+
+        let opus = super::claude_desktop_gateway_model_id("claude-opus-5-5");
+        assert_eq!(
+            catalog.resolve(&opus).map(ClaudeModel::provider_id),
+            Some("claude-opus-5-5")
+        );
+        for native in ["claude-opus-5-5", "claude-haiku-5-5", "haiku"] {
+            assert_eq!(
+                catalog.resolve(native).map(ClaudeModel::provider_id),
+                Some("qwen3.6")
+            );
+        }
+    }
+
+    #[test]
     fn desktop_catalog_starts_with_the_default_model() {
         let catalog = ClaudeModelCatalog::for_desktop(
             nan_harness_core::coding_models_from_provider_ids([

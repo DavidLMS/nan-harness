@@ -272,6 +272,30 @@ fn adapter_rejects_arguments_that_can_replace_routing() {
     }
 }
 
+#[test]
+fn adapter_launches_nan_claude_models_by_their_gateway_id() {
+    // NaN serves claude-* models; Claude Code must address them through the
+    // gateway prefix so its own claude-* requests stay on the default model.
+    for model in ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] {
+        let plan = ClaudeCodeAdapter
+            .plan(&context_for_model(Vec::new(), model))
+            .expect("plan should build");
+        let gateway_id = format!("anthropic/nan/{model}");
+
+        assert_eq!(plan.process.arguments[3], gateway_id);
+        assert_eq!(
+            plan.environment.public.get("ANTHROPIC_MODEL"),
+            Some(&gateway_id)
+        );
+        for small_model in [
+            "ANTHROPIC_SMALL_FAST_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        ] {
+            assert!(!plan.environment.public.contains_key(small_model));
+        }
+    }
+}
+
 fn context(user_arguments: Vec<String>) -> PlanContext {
     context_for_model(user_arguments, "qwen4-35b-a3b")
 }
