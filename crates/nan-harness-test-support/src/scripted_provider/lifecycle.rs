@@ -10,6 +10,7 @@ use tokio::time::Duration;
 
 use super::ProviderScenario;
 use super::protocol::{chat_completions, fixture, models, search, searxng};
+use super::responses::responses;
 use super::state::ProviderState;
 
 const PROVIDER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
@@ -42,6 +43,7 @@ impl ScriptedProvider {
         let app = Router::new()
             .route("/v1/models", get(models))
             .route("/v1/chat/completions", post(chat_completions))
+            .route("/v1/responses", post(responses))
             .route("/v1/search", post(search))
             .route("/search", get(searxng))
             .route("/fixture", get(fixture))
@@ -75,6 +77,12 @@ impl ScriptedProvider {
     #[must_use]
     pub fn chat_requests(&self) -> Vec<Value> {
         self.state.chat_requests()
+    }
+
+    /// Returns the `/v1/responses` request bodies received so far, in arrival order.
+    #[must_use]
+    pub fn responses_requests(&self) -> Vec<Value> {
+        self.state.responses_requests()
     }
 
     #[must_use]

@@ -15,6 +15,7 @@ pub(super) struct ProviderState {
     scenario: ProviderScenario,
     fixture_url: String,
     chat_requests: Mutex<Vec<Value>>,
+    responses_requests: Mutex<Vec<Value>>,
     search_requests: Mutex<Vec<Value>>,
     model_requests: AtomicUsize,
     progress: Mutex<ScriptProgress>,
@@ -27,6 +28,7 @@ impl ProviderState {
             scenario,
             fixture_url,
             chat_requests: Mutex::new(Vec::new()),
+            responses_requests: Mutex::new(Vec::new()),
             search_requests: Mutex::new(Vec::new()),
             model_requests: AtomicUsize::new(0),
             progress: Mutex::new(ScriptProgress::default()),
@@ -44,6 +46,13 @@ impl ProviderState {
 
     pub(super) fn chat_requests(&self) -> Vec<Value> {
         self.chat_requests
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(super) fn responses_requests(&self) -> Vec<Value> {
+        self.responses_requests
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
@@ -81,31 +90,28 @@ impl ProviderState {
     }
 
     pub(super) fn record_chat_request(&self, body: &Value) {
+        self.record_bounded(&self.chat_requests, body);
+    }
+
+    pub(super) fn record_responses_request(&self, body: &Value) {
+        self.record_bounded(&self.responses_requests, body);
+    }
+
+    pub(super) fn record_search_request(&self, body: &Value) {
+        self.record_bounded(&self.search_requests, body);
+    }
+
+    /// Retains the request unless the retention cap is reached, then flags the overflow.
+    fn record_bounded(&self, requests: &Mutex<Vec<Value>>, body: &Value) {
         let request_is_bounded = body.to_string().len() <= MAX_RECORDED_REQUEST_BYTES;
-        let mut requests = self
-            .chat_requests
+        let mut requests = requests
             .lock()
-            .expect("scripted provider chat request lock should not be poisoned");
+            .expect("scripted provider request lock should not be poisoned");
         if requests.len() >= MAX_RECORDED_REQUESTS || !request_is_bounded {
             self.recording_overflow
                 .store(true, std::sync::atomic::Ordering::Relaxed);
         } else {
             requests.push(body.clone());
-        }
-    }
-
-    pub(super) fn record_search_request(&self, body: Value) {
-        let mut requests = self
-            .search_requests
-            .lock()
-            .expect("scripted provider search request lock should not be poisoned");
-        if requests.len() >= MAX_RECORDED_REQUESTS
-            || body.to_string().len() > MAX_RECORDED_REQUEST_BYTES
-        {
-            self.recording_overflow
-                .store(true, std::sync::atomic::Ordering::Relaxed);
-        } else {
-            requests.push(body);
         }
     }
 
@@ -120,6 +126,7 @@ pub(super) struct ScriptProgress {
     pub(super) index: usize,
     pub(super) emitted: bool,
     pub(super) result_identifiers: Vec<String>,
+    pub(super) responses_index: usize,
     pub(super) completed: bool,
     pub(super) exec_poll: super::polling::ExecPoll,
 }

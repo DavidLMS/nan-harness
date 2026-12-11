@@ -1,10 +1,11 @@
 use axum::Json;
 use axum::extract::State;
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use super::responses;
 use super::state::{
     CONFORMANCE_TOOL_CALL_ID_PREFIX, ProviderState, STRUCTURED_HELPER_TOOL_CALL_ID,
 };
@@ -23,24 +24,43 @@ pub(super) async fn models(State(state): State<Arc<ProviderState>>) -> Json<Valu
     }))
 }
 
+/// Returns the 401 answer when the scenario requires a bearer credential the request lacks.
+pub(super) fn credential_rejection(
+    state: &ProviderState,
+    headers: &axum::http::HeaderMap,
+) -> Option<Response> {
+    let key = state.scenario().api_key.as_ref()?;
+    (headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        != Some(format!("Bearer {key}").as_str()))
+    .then(|| {
+        (
+            axum::http::StatusCode::UNAUTHORIZED,
+            "Synthetic credential required",
+        )
+            .into_response()
+    })
+}
+
 pub(super) async fn chat_completions(
     State(state): State<Arc<ProviderState>>,
     headers: axum::http::HeaderMap,
     Json(body): Json<Value>,
-) -> impl IntoResponse {
-    if let Some(key) = &state.scenario().api_key
-        && headers
-            .get(axum::http::header::AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            != Some(format!("Bearer {key}").as_str())
-    {
-        return (
-            axum::http::StatusCode::UNAUTHORIZED,
-            "Synthetic credential required",
-        )
-            .into_response();
+) -> Response {
+    if let Some(rejection) = credential_rejection(&state, &headers) {
+        return rejection;
     }
     state.record_chat_request(&body);
+    if let Some(message) = state.scenario().chat_tools_refusal(&body) {
+        return responses::error_response(
+            axum::http::StatusCode::BAD_REQUEST,
+            "invalid_request_error",
+            &message,
+            Some("tools"),
+            "400",
+        );
+    }
 
     let mut progress = state.progress();
     let polled = if state.scenario().poll_exec && progress.emitted {
@@ -101,7 +121,9 @@ pub(super) async fn chat_completions(
     event_response(response).into_response()
 }
 
-fn event_response(response: String) -> ([(axum::http::HeaderName, &'static str); 1], String) {
+pub(super) fn event_response(
+    response: String,
+) -> ([(axum::http::HeaderName, &'static str); 1], String) {
     (
         [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
         response,
@@ -112,7 +134,7 @@ pub(super) async fn search(
     State(state): State<Arc<ProviderState>>,
     Json(body): Json<Value>,
 ) -> Json<Value> {
-    state.record_search_request(body);
+    state.record_search_request(&body);
     Json(json!({
         "results": [{
             "title": "nan-harness conformance fixture",
@@ -130,7 +152,7 @@ pub(super) async fn searxng(
     State(state): State<Arc<ProviderState>>,
     axum::extract::Query(query): axum::extract::Query<std::collections::BTreeMap<String, String>>,
 ) -> Json<Value> {
-    state.record_search_request(json!(query));
+    state.record_search_request(&json!(query));
     Json(json!({"results": [{
         "title": "MiMo conformance search fixture",
         "url": "https://example.test/mimo-conformance",
@@ -332,7 +354,8 @@ pub(super) fn text_response(text: &str) -> String {
     sse(&[chunk, stop, usage])
 }
 
-fn sse(chunks: &[Value]) -> String {
+/// Frames each value as one `data:` event followed by the `[DONE]` sentinel, with no `event:` lines.
+pub(super) fn sse(chunks: &[Value]) -> String {
     let mut body = String::new();
     for chunk in chunks {
         writeln!(&mut body, "data: {chunk}\n").expect("writing to a String cannot fail");
