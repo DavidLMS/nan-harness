@@ -230,6 +230,25 @@ pub(crate) fn validate_limit_request(
     Ok(())
 }
 
+/// Rejects a model that NaN serves only on `/v1/responses` when the launch
+/// would send requests straight to NaN's chat endpoint, where its tools fail.
+pub(crate) fn validate_direct_chat_gateway_model(
+    model_id: &str,
+    no_chat_gateway: bool,
+) -> Result<(), CliError> {
+    let requires_responses = coding_model_profile(model_id)
+        .is_some_and(|profile| profile.inference_api == InferenceApi::Responses);
+    if no_chat_gateway && requires_responses {
+        return Err(CliError::InvalidPlan(PlanError::InvalidField {
+            field: "transport",
+            message: nan_harness_i18n::DiagnosticText::new(
+                nan_harness_i18n::messages::detail_model_requires_chat_gateway,
+            ),
+        }));
+    }
+    Ok(())
+}
+
 pub(super) const fn direct_chat_gateway_notice(
     disabled: bool,
     dry_run: bool,

@@ -1366,6 +1366,7 @@
   "installer_building_source": "Compilando ZCode desde las fuentes oficiales...",
   "detail_zcode_private_configuration_required": "Esta instalación de ZCode no permite una configuración privada por ejecución. Usa la instalación desde fuentes que ofrece nanh o ejecuta con --no-search.",
   "detail_zcode_requires_chat_gateway": "ZCode necesita la pasarela local para mantener la credencial de NaN fuera de sus archivos de ejecución. Quita --no-chat-gateway.",
+  "detail_model_requires_chat_gateway": "Este modelo necesita la pasarela local de nan-harness para llegar a la API Responses de NaN, donde se sirven sus herramientas. Quita --no-chat-gateway.",
   "detail_gentle_shell_arguments": "Usa Gentle Shell directamente para gestionar paquetes; nanh gentle-shell solo inicia sesiones del agente",
   "detail_gentle_shell_config": "No se pudo leer una configuración válida de Gentle Shell; corrige su JSON antes de iniciar",
   "detail_gentle_shell_context": "Gentle Shell todavía no admite --context; configura la compactación en sus ajustes",

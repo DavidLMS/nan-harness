@@ -1,7 +1,7 @@
 use super::{
     BridgeDiagnostic, CliError, HarnessKind, HarnessRunArgs, HarnessRunMode, LaunchSession,
     PreparedTerminalLaunch, RunError, discovery_options, inspect_harness, prepare_terminal_launch,
-    run_discovered_harness, validate_limit_request,
+    run_discovered_harness, validate_direct_chat_gateway_model, validate_limit_request,
 };
 use crate::app::DirectHarnessRunArgs;
 use crate::commands::credentials::CredentialError;
@@ -68,6 +68,9 @@ pub(super) async fn run(
     };
     if args.model.is_none() {
         args.model = Some(select_default(native_model, launch.as_ref()));
+    }
+    if let Some(model) = args.model.as_deref() {
+        validate_direct_chat_gateway_model(model, input.no_chat_gateway)?;
     }
     for warning in discovery.terminal_warnings(nan_harness_i18n::locale()) {
         eprintln!(
