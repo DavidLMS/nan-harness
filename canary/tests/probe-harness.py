@@ -56,7 +56,8 @@ if os.environ.get("NAN_CANARY_FAKE_MODE") == "fail-" + model:
     print("HTTP 402 synthetic secret should be redacted", file=sys.stderr)
     raise SystemExit(17)
 if os.environ.get("NAN_CANARY_FAKE_MODE") == "quota-" + model:
-    status = {"qwen3.8-flash": "quota-qwen38", "deepseek-v4-flash": "quota-deepseek-v4"}[model]
+    status = {"qwen3.8-flash": "quota-qwen38", "deepseek-v4-flash": "quota-deepseek-v4",
+              "gpt-6.1-terra": "quota-gpt-6-1-terra"}[model]
     Path(os.environ["NAN_HARNESS_INTERNAL_CANARY_USAGE_FILE"]).write_text(json.dumps({"schemaVersion": 1, "status": status}))
     raise SystemExit(1)
 subcommand = args[0]
@@ -191,28 +192,51 @@ class ProbeHarnessTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 expected = {"schemaVersion": 1, "stage": "complete", "status": "passed"}
                 if harness == "codex":
-                    expected["evidence"] = CELL.CODEX_REASONING_EVIDENCE
+                    expected["evidence"] = "codex-always-on-models-v3-ok-ok-ok"
+                if harness in ("claude-code", "opencode"):
+                    expected["evidence"] = "extra-gpt-terra-ok"
                 self.assertEqual(json.loads(marker.read_text()), expected)
                 self.assertEqual(CELL.probe_result(marker), expected)
                 self.assertEqual(stat.S_IMODE(marker.stat().st_mode), stat.S_IWRITE | stat.S_IREAD)
                 expected_models.append("synthetic-model")
                 if harness == "codex":
-                    expected_models.extend(["qwen3.8-flash", "deepseek-v4-flash"])
+                    expected_models.extend(["qwen3.8-flash", "deepseek-v4-flash", "gpt-6.1-terra"])
+                if harness in ("claude-code", "opencode"):
+                    expected_models.append("gpt-6.1-terra")
                 if harness in ("hermes", "openclaw"):
                     expected_models.append("synthetic-model")
         self.assertEqual((self.root / "models.log").read_text().splitlines(), expected_models)
 
     def test_codex_live_reasoning_models_are_required_and_fail_closed(self):
-        for model, stage in (("qwen3.8-flash", "codex-qwen38"), ("deepseek-v4-flash", "codex-deepseek-v4")):
+        for model, stage in (("qwen3.8-flash", "codex-qwen38"), ("deepseek-v4-flash", "codex-deepseek-v4"),
+                             ("gpt-6.1-terra", "codex-gpt-terra")):
             with self.subTest(model=model):
                 result, marker = self.run_probe("codex", mode="fail-" + model)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(CELL.probe_result(marker)["stage"], stage)
                 self.assertNotIn("synthetic secret", result.stderr)
 
+    def test_additional_gpt_model_is_required_and_fail_closed_for_bridged_harnesses(self):
+        for harness in ("claude-code", "opencode"):
+            with self.subTest(harness=harness):
+                result, marker = self.run_probe(harness, mode="fail-gpt-6.1-terra")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(CELL.probe_result(marker)["stage"], "extra-gpt-terra")
+                self.assertNotIn("synthetic secret", result.stderr)
+
+    def test_gpt_quota_is_reported_without_claiming_a_completed_tool_check(self):
+        for harness in ("claude-code", "opencode"):
+            with self.subTest(harness=harness):
+                result, marker = self.run_probe(harness, mode="quota-gpt-6.1-terra")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(CELL.probe_result(marker)["evidence"], "extra-gpt-terra-quota")
+                self.assertEqual(CELL.probe_result(marker)["stage"], "complete")
+                self.assertIn("402", CELL.EXTRA_MODEL_DETAILS["extra-gpt-terra-quota"])
+
     def test_codex_quota_is_reported_without_claiming_a_completed_tool_check(self):
-        for model, evidence in (("qwen3.8-flash", "codex-always-on-models-v2-quota-ok"),
-                                ("deepseek-v4-flash", "codex-always-on-models-v2-ok-quota")):
+        for model, evidence in (("qwen3.8-flash", "codex-always-on-models-v3-quota-ok-ok"),
+                                ("deepseek-v4-flash", "codex-always-on-models-v3-ok-quota-ok"),
+                                ("gpt-6.1-terra", "codex-always-on-models-v3-ok-ok-quota")):
             with self.subTest(model=model):
                 result, marker = self.run_probe("codex", model="qwen3.6", mode="quota-" + model)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -220,12 +244,14 @@ class ProbeHarnessTests(unittest.TestCase):
                 self.assertIn("402", CELL.CODEX_REASONING_DETAILS[evidence])
 
     def test_codex_does_not_repeat_the_selected_reasoning_model(self):
-        for model, other in (("qwen3.8-flash", "deepseek-v4-flash"), ("deepseek-v4-flash", "qwen3.8-flash")):
+        for model, others in (("qwen3.8-flash", ["deepseek-v4-flash", "gpt-6.1-terra"]),
+                              ("deepseek-v4-flash", ["qwen3.8-flash", "gpt-6.1-terra"]),
+                              ("gpt-6.1-terra", ["qwen3.8-flash", "deepseek-v4-flash"])):
             with self.subTest(model=model):
                 (self.root / "models.log").unlink(missing_ok=True)
                 result, _ = self.run_probe("codex", model=model)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual((self.root / "models.log").read_text().splitlines(), [model, other])
+                self.assertEqual((self.root / "models.log").read_text().splitlines(), [model, *others])
 
     def test_failures_close_at_failing_stage_without_raw_output(self):
         for mode, stage in (("providerfailure", "harness-run"), ("toolfailure", "tool-evidence"),
@@ -535,7 +561,7 @@ class ProbeHarnessTests(unittest.TestCase):
         result, marker = self.run_probe("claude-code", model=None, marker=False)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(marker.exists())
-        self.assertEqual((self.root / "models.log").read_text().strip(), "qwen4-35b-a3b")
+        self.assertEqual((self.root / "models.log").read_text().splitlines(), ["qwen4-35b-a3b", "gpt-6.1-terra"])
 
     def test_cell_live_preserves_probe_stage_and_exit_status_without_mocks(self):
         cell_root = self.root / "cell"
