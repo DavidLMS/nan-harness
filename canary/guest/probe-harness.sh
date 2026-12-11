@@ -343,50 +343,92 @@ if ! grep -E '^(🔥 Tokens burned — this session|NaN usage \()' "$stderr_outp
   exit 1
 fi
 
-# These models have mandatory reasoning and must be checked with real provider
-# traffic, independently of the representative model used by the main cell.
-if [ "$harness" = codex ]; then
+# Additional models are checked with real provider traffic, independently of the
+# representative model used by the main cell. Codex's mandatory-reasoning models and
+# the GPT Responses model each need their own tool round-trip with a bounded session.
+# A provider HTTP 402 is quota unavailable for that model only; any other failure
+# closes the cell. The selected model is never run twice.
+extra_models=''
+case "$harness" in
+  codex) extra_models='qwen3.8-flash deepseek-v4-flash gpt-6.1-terra' ;;
+  claude-code | opencode) extra_models='gpt-6.1-terra' ;;
+esac
+
+# Runs one harness-native tool round-trip for $extra_model; the caller verifies it.
+run_extra_model() {
+  case "$harness" in
+    codex)
+      codex_prompt="Use exec_command to run printf NAN_CODEX_TOOL_OK > '$target'. After the command succeeds, reply exactly NAN_CANARY_OK."
+      "$nan_command" codex --model "$extra_model" --session-max-tokens 32000 -- \
+        exec --skip-git-repo-check --ephemeral --json \
+        --dangerously-bypass-approvals-and-sandbox "$codex_prompt" \
+        >"$output" 2>"$stderr_output"
+      ;;
+    claude-code)
+      "$nan_command" claude --model "$extra_model" --session-max-tokens 32000 -- \
+        -p "$prompt" --output-format stream-json --verbose --no-session-persistence \
+        --max-turns 4 --tools Read --allowedTools Read >"$output" 2>"$stderr_output"
+      ;;
+    opencode)
+      "$nan_command" opencode --model "$extra_model" --session-max-tokens 32000 -- \
+        "${opencode_args[@]}" "$prompt" >"$output" 2>"$stderr_output"
+      ;;
+  esac
+}
+
+if [ -n "$extra_models" ]; then
   qwen_status=ok
   deepseek_status=ok
-  for reasoning_model in qwen3.8-flash deepseek-v4-flash; do
-    [ "$reasoning_model" != "$model" ] || continue
-    case "$reasoning_model" in
+  gpt_status=ok
+  for extra_model in $extra_models; do
+    [ "$extra_model" != "$model" ] || continue
+    case "$extra_model" in
       qwen3.8-flash) probe_stage='codex-qwen38' ;;
       deepseek-v4-flash) probe_stage='codex-deepseek-v4' ;;
+      gpt-6.1-terra)
+        if [ "$harness" = codex ]; then probe_stage='codex-gpt-terra'; else probe_stage='extra-gpt-terra'; fi
+        ;;
     esac
-    target="$workspace/codex-$reasoning_model.txt"
-    output="$workspace/codex-$reasoning_model.stdout"
-    stderr_output="$workspace/codex-$reasoning_model.stderr"
-    usage_evidence="$workspace/codex-$reasoning_model.usage.json"
+    target="$workspace/$harness-$extra_model.txt"
+    output="$workspace/$harness-$extra_model.stdout"
+    stderr_output="$workspace/$harness-$extra_model.stderr"
+    usage_evidence="$workspace/$harness-$extra_model.usage.json"
     export NAN_HARNESS_INTERNAL_CANARY_USAGE_FILE="$usage_evidence"
-    codex_prompt="Use exec_command to run printf NAN_CODEX_TOOL_OK > '$target'. After the command succeeds, reply exactly NAN_CANARY_OK."
-    if "$nan_command" codex --model "$reasoning_model" --session-max-tokens 32000 -- \
-      exec --skip-git-repo-check --ephemeral --json \
-      --dangerously-bypass-approvals-and-sandbox "$codex_prompt" \
-      >"$output" 2>"$stderr_output"; then
+    if run_extra_model; then
       :
     else
-      case "$reasoning_model" in
+      case "$extra_model" in
         qwen3.8-flash) quota_status=quota-qwen38 ;;
         deepseek-v4-flash) quota_status=quota-deepseek-v4 ;;
+        gpt-6.1-terra) quota_status=quota-gpt-6-1-terra ;;
       esac
       jq -e --arg status "$quota_status" 'keys == ["schemaVersion", "status"] and .schemaVersion == 1 and .status == $status' "$usage_evidence" >/dev/null || exit 1
-      case "$reasoning_model" in
+      case "$extra_model" in
         qwen3.8-flash) qwen_status=quota ;;
         deepseek-v4-flash) deepseek_status=quota ;;
+        gpt-6.1-terra) gpt_status=quota ;;
       esac
       continue
     fi
-    grep -Fx 'NAN_CODEX_TOOL_OK' "$target" >/dev/null
+    if [ "$harness" = codex ]; then
+      grep -Fx 'NAN_CODEX_TOOL_OK' "$target" >/dev/null
+    else
+      grep -F "$marker" "$output" "$stderr_output" >/dev/null
+      if [ "$harness" = claude-code ]; then
+        grep -F '"name":"Read"' "$output" "$stderr_output" >/dev/null
+      else
+        grep -F '"tool":"read"' "$output" "$stderr_output" >/dev/null
+      fi
+    fi
     grep -F 'NAN_CANARY_OK' "$output" >/dev/null
     if grep -F 'NH-BRIDGE-' "$output" "$stderr_output" >/dev/null; then exit 1; fi
     jq -e '.schemaVersion == 1 and .status == "observed"' "$usage_evidence" >/dev/null
     grep -E '^(🔥 Tokens burned — this session|NaN usage \()' "$stderr_output" >/dev/null
   done
-  if [ "$qwen_status" = ok ] && [ "$deepseek_status" = ok ]; then
-    probe_evidence='codex-always-on-models-v1'
+  if [ "$harness" = codex ]; then
+    probe_evidence="codex-always-on-models-v3-$qwen_status-$deepseek_status-$gpt_status"
   else
-    probe_evidence="codex-always-on-models-v2-$qwen_status-$deepseek_status"
+    probe_evidence="extra-gpt-terra-$gpt_status"
   fi
 fi
 

@@ -40,14 +40,27 @@ starts with a disabled-reasoning preference, resumes the session, switches to
 controls and the original configuration survives. A missing or failed model
 check cannot qualify a Codex cell. These checks require a canary asset that
 contains them; older assets cannot supply this evidence. The live Codex cell
-also runs a tool round-trip with each of those models, using a 32,000-token
-session limit per additional model. A provider HTTP 402 is accepted for an
-additional model as quota unavailable and recorded separately; it does not
-claim that model completed its live tool check. Other failures still fail the
-cell. The primary model must complete its tool check and report usage. Its
-failure stage identifies the affected model without publishing the prompt,
-provider output or credentials. The
-selected model is not run twice when it is one of the two.
+also runs a tool round-trip with each of those models and with `gpt-6.1-terra`,
+the GPT model served through NaN's Responses API, using a 32,000-token session
+limit per additional model. A provider HTTP 402 is accepted for an additional
+model as quota unavailable and recorded separately; it does not claim that model
+completed its live tool check. Other failures still fail the cell. The primary
+model must complete its tool check and report usage. Its failure stage identifies
+the affected model without publishing the prompt, provider output or credentials.
+The selected model is not run twice when it is one of the three. Codex evidence
+is `codex-always-on-models-v3-<qwen>-<deepseek>-<gpt>`, where each status is
+`ok` or `quota`.
+
+The live Claude Code and OpenCode cells on Linux and macOS add one tool
+round-trip with `gpt-6.1-terra` through the same bounded session limit and the
+same quota rule. These checks prove the Anthropic Messages bridge and the chat
+pass-through gateway reach the Responses model. Their marker evidence is
+`extra-gpt-terra-ok` or `extra-gpt-terra-quota`. A failure at stage
+`extra-gpt-terra` (or `codex-gpt-terra` for Codex) closes that cell. The
+PowerShell probe does not yet run the GPT check, so Windows cells do not prove
+it. No cell is added or removed: the 55-cell count is unchanged, and the added
+cost is one bounded GPT tool round-trip per Linux and macOS Codex, Claude Code
+and OpenCode live cell, six per gate run and six per daily run.
 
 Hermes resolution binds the official release tag to an immutable commit. Older
 date-tagged releases use their `pyproject.toml` product version; current releases

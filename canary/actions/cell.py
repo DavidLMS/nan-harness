@@ -10,6 +10,7 @@ from contextlib import contextmanager
 import datetime
 import errno
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -80,6 +81,20 @@ CODEX_REASONING_DETAILS = {
     "codex-always-on-models-v2-quota-ok": "Codex live tool check passed for deepseek-v4-flash; qwen3.8-flash returned provider HTTP 402 (quota unavailable).",
     "codex-always-on-models-v2-ok-quota": "Codex live tool check passed for qwen3.8-flash; deepseek-v4-flash returned provider HTTP 402 (quota unavailable).",
     "codex-always-on-models-v2-quota-quota": "qwen3.8-flash and deepseek-v4-flash returned provider HTTP 402 (quota unavailable); their live tool checks were not completed.",
+}
+# Unix Codex cells also check the GPT Responses model. Each model is "ok" or "quota"
+# (provider HTTP 402); the evidence name lists the statuses in this model order.
+CODEX_LIVE_MODELS = ("qwen3.8-flash", "deepseek-v4-flash", "gpt-6.1-terra")
+_CODEX_LIVE_STATUS_TEXT = {"ok": "passed", "quota": "returned provider HTTP 402 (quota unavailable)"}
+for _statuses in itertools.product(tuple(_CODEX_LIVE_STATUS_TEXT), repeat=len(CODEX_LIVE_MODELS)):
+    CODEX_REASONING_DETAILS["codex-always-on-models-v3-" + "-".join(_statuses)] = "Codex live tool checks: " + "; ".join(
+        f"{model} {_CODEX_LIVE_STATUS_TEXT[status]}" for model, status in zip(CODEX_LIVE_MODELS, _statuses)) + "."
+# Claude Code and OpenCode check the GPT Responses model with the same bounded
+# tool round-trip; the representative model's cell remains the only other check.
+EXTRA_MODEL_HARNESSES = frozenset(("claude-code", "opencode"))
+EXTRA_MODEL_DETAILS = {
+    "extra-gpt-terra-ok": "gpt-6.1-terra passed an additional live tool round-trip.",
+    "extra-gpt-terra-quota": "gpt-6.1-terra returned provider HTTP 402 (quota unavailable); its additional live tool check was not completed.",
 }
 
 HARNESSES = CLI_HARNESSES
@@ -472,7 +487,7 @@ CONFORMANCE_ATTEMPTS = 2
 # nan-harness output contract failure rather than a provider result.
 LIVE_MISMATCH_STAGES = frozenset({"usage-summary"})
 PROBE_STAGES = frozenset({"setup", "harness-run", "tool-evidence", "read-marker", "completion-marker",
-                          "codex-qwen38", "codex-deepseek-v4",
+                          "codex-qwen38", "codex-deepseek-v4", "codex-gpt-terra", "extra-gpt-terra",
                           "bridge-sentinel", "usage-evidence", "usage-summary", "media-capabilities", "media-plan", "media-tts", "media-stt", "media-image",
                           "cleanup", "complete"})
 MIMO_PROBE_DIAGNOSTICS = frozenset({
@@ -1415,7 +1430,7 @@ def probe_result(path):
                  value["status"] != "failed" or
                  value["stage"] != ("tool-evidence" if value["diagnostic"] in MIMO_PROBE_DIAGNOSTICS else "completion-marker") or
                  value["diagnostic"] not in PROBE_DIAGNOSTICS))
-            or ("evidence" in value and (value['status'] != 'passed' or not isinstance(value['evidence'], str) or value['evidence'] not in (*MIMO_DETAIL_BY_EVIDENCE, *CODEX_REASONING_DETAILS)))):
+            or ("evidence" in value and (value['status'] != 'passed' or not isinstance(value['evidence'], str) or value['evidence'] not in (*MIMO_DETAIL_BY_EVIDENCE, *CODEX_REASONING_DETAILS, *EXTRA_MODEL_DETAILS)))):
         return None
     return value
 
@@ -1497,6 +1512,8 @@ def live(args, _state, observe=None):
             if result.get("evidence") not in CODEX_REASONING_DETAILS:
                 raise ProbeFailure("marker-missing", status)
             return CheckResult(1, CODEX_REASONING_DETAILS[result["evidence"]])
+        if result.get("evidence") in EXTRA_MODEL_DETAILS and args.harness in EXTRA_MODEL_HARNESSES:
+            return CheckResult(1, EXTRA_MODEL_DETAILS[result["evidence"]])
         if result.get('evidence') is not None:
             if not native_mimo or result['evidence'] != MIMO_EVIDENCE_BY_VERSION[args.harness_version]:
                 raise ProbeFailure('marker-missing', status)
