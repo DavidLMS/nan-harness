@@ -25,6 +25,8 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Stop advertising image input for GLM 5.3. NaN accepts only text for this
   model, so its profile and Claude Code model picker no longer claim vision.
+- Use the nearest supported reasoning level when a harness asks for one the
+  model lacks, for example medium on GLM 5.4, instead of failing the request.
 - Report Claude Code's built-in web search as unavailable when nan-harness does
   not manage search for the launch, for example because you use your own search
   integration. It no longer shows a misleading error about the selected model.
