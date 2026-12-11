@@ -300,8 +300,15 @@ model returns a reasoning trace. GLM 5.3 and GLM 5.3 Flash expose low, medium,
 high and max. GLM 5.4 always reasons and exposes low, high and max. Qwen 3.6,
 Gemma 4 and Claude Opus, Sonnet and Haiku 5.5 also allow explicit off. DeepSeek
 V4 Flash and Qwen 3.8 Flash retain automatic reasoning without an adjustable
-effort selector. MiMo and Qwen4 35B A3B keep a separate thinking switch. Unknown
-discovered models remain available with conservative capabilities.
+effort selector. MiMo and Qwen4 35B A3B keep a separate thinking switch. GPT 6.1
+Sol, GPT 6.1 Terra and GPT 6 Astra expose low, medium, high and max with a
+medium default; only GPT 6.1 Terra also allows off. Unknown discovered models
+remain available with conservative capabilities.
+
+The GPT models are served through NaN's Responses API. nan-harness's local
+bridges and chat gateway translate each harness's requests and replies, so
+every supported harness keeps its usual protocol. They are therefore
+unavailable with `--no-chat-gateway`.
 
 Native controls use each client's format. Codex's `xhigh` maps to NaN `max`.
 Pi and Prime Agent before 0.10 include `/nan-reasoning auto|off|low|medium|high|max`;
@@ -382,7 +389,7 @@ nanh pi --no-chat-gateway
 ```
 
 The harness then receives the provider credential directly, and gateway-dependent
-features are unavailable for that launch.
+features are unavailable for that launch, including the GPT models.
 
 ### Model discovery fallback
 
