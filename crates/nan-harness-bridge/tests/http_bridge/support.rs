@@ -110,6 +110,7 @@ async fn start_servers_with_options(default_model: &str, web_search_enabled: boo
                     "qwen4-35b-a3b".to_owned(),
                     "glm5.3".to_owned(),
                     "glm5.3-flash".to_owned(),
+                    "glm5.4".to_owned(),
                     "deepseek-v4-flash".to_owned(),
                     "mimo-v2.6-flash".to_owned(),
                     "gemma4".to_owned(),

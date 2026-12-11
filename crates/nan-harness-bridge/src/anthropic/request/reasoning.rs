@@ -57,7 +57,9 @@ fn adaptive_reasoning_selection(
     effort: Option<ReasoningEffort>,
 ) -> ReasoningSelection {
     match (policy, effort) {
-        (ReasoningPolicy::Effort { .. }, Some(effort)) => ReasoningSelection::Effort(effort),
+        (ReasoningPolicy::Effort { supported, .. }, Some(effort)) => {
+            ReasoningSelection::Effort(supported.nearest(effort))
+        }
         (ReasoningPolicy::Toggle { .. } | ReasoningPolicy::AlwaysOn, Some(_)) => {
             ReasoningSelection::Toggle(true)
         }

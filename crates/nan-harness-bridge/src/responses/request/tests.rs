@@ -159,6 +159,17 @@ fn translates_and_validates_native_reasoning_effort() {
             assert!(disabled.is_err());
         }
     }
+    // NaN runs GLM 5.4 medium as high; Codex's default medium must not fail.
+    let glm54 = nan_harness_core::coding_model_profile("glm5.4").unwrap();
+    for (native, wire) in [
+        ("low", "low"),
+        ("medium", "high"),
+        ("high", "high"),
+        ("xhigh", "max"),
+    ] {
+        let translated = translate(request("glm5.4", native), &glm54).unwrap();
+        assert_eq!(translated.body["reasoning_effort"], wire, "{native}");
+    }
     let deepseek = nan_harness_core::coding_model_profile("deepseek-v4-flash").unwrap();
     let disabled = translate(request("deepseek-v4-flash", "none"), &deepseek).unwrap();
     assert!(disabled.body.get("reasoning_effort").is_none());
