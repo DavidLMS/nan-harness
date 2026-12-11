@@ -23,6 +23,15 @@ pub(super) fn print_dry_run(
     _working_directory: &Path,
     _paths: &DesktopPaths,
 ) -> Result<i32, CliError> {
+    // Same model precedence as a real launch, minus the catalog lookup that
+    // needs the network, so a rejected model fails here too.
+    let model = match arguments.run.model.as_deref() {
+        Some(model) => model.to_owned(),
+        None => PersistenceManager::from_environment()?
+            .last_desktop_selection(DesktopHarnessKind::Hermes)?
+            .map_or_else(|| DEFAULT_MODEL_ID.to_owned(), |selection| selection.model),
+    };
+    crate::runner::validate_direct_chat_gateway_model(&model, arguments.no_chat_gateway)?;
     let mut plan = DesktopLaunchPlan::new(
         DesktopHarnessKind::Hermes,
         if arguments.no_chat_gateway {

@@ -283,6 +283,7 @@ async fn run_discovered_harness(
         &session,
         &cancellation,
         &launch_model,
+        mode.disable_direct_chat_gateway,
         kind,
         adapter,
         &launch_id,
@@ -373,6 +374,7 @@ pub(super) async fn execute_with_fallback(
     session: &LaunchSession<'_>,
     cancellation: &CancellationToken,
     launch_model: &LaunchModel,
+    disable_direct_chat_gateway: bool,
     kind: HarnessKind,
     adapter: &dyn HarnessAdapter,
     launch_id: &LaunchId,
@@ -387,7 +389,8 @@ pub(super) async fn execute_with_fallback(
         Ok(report) => return Ok((report, launch_model.clone())),
         Err(error) => error,
     };
-    let fallback = fallback_for_error(session, launch_model, &error).await;
+    let fallback =
+        fallback_for_error(session, launch_model, &error, disable_direct_chat_gateway).await;
     let Some(fallback) = fallback else {
         return Err(error.into());
     };
@@ -413,12 +416,13 @@ pub(super) async fn fallback_for_error(
     session: &LaunchSession<'_>,
     launch_model: &LaunchModel,
     error: &RuntimeError,
+    disable_direct_chat_gateway: bool,
 ) -> Option<LaunchModel> {
     if !should_attempt_fallback(launch_model, error) {
         return None;
     }
     let models = session.model_catalog().await.ok()?;
-    fallback_model(launch_model, error, models)
+    fallback_model(launch_model, error, models, disable_direct_chat_gateway)
 }
 
 async fn prepare_launch_session<'a>(

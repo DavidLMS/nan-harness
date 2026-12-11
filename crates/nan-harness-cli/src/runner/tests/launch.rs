@@ -117,3 +117,41 @@ fn responses_models_are_allowed_through_the_local_gateway() {
             .expect("the local gateway serves Responses models");
     }
 }
+
+#[test]
+fn implicit_fallback_skips_responses_models_without_the_chat_gateway() {
+    let selected = LaunchModel {
+        id: "old-model".to_owned(),
+        source: LaunchModelSource::Remembered,
+        reasoning: None,
+    };
+    let error = RuntimeError::Bridge(BridgeError::SelectedModelUnavailable {
+        model: "old-model".to_owned(),
+        available: vec!["gpt-6.1-sol".to_owned(), "glm5.3-flash".to_owned()],
+    });
+    let models = [
+        coding_model_profile("gpt-6.1-sol").expect("bundled Responses profile"),
+        coding_model_profile("glm5.3-flash").expect("bundled chat profile"),
+    ];
+    let fallback_id = |disable_direct_chat_gateway| {
+        fallback_model(&selected, &error, &models, disable_direct_chat_gateway)
+            .map(|model| model.id)
+    };
+
+    assert_eq!(fallback_id(false).as_deref(), Some("gpt-6.1-sol"));
+    assert_eq!(
+        fallback_id(true).as_deref(),
+        Some("glm5.3-flash"),
+        "direct chat cannot run the Responses-only model, so the fallback must be a chat model"
+    );
+
+    let responses_only = RuntimeError::Bridge(BridgeError::SelectedModelUnavailable {
+        model: "old-model".to_owned(),
+        available: vec!["gpt-6.1-sol".to_owned()],
+    });
+    assert_eq!(
+        fallback_model(&selected, &responses_only, &models[..1], true),
+        None,
+        "with no usable fallback the original unavailable-model error should surface"
+    );
+}
