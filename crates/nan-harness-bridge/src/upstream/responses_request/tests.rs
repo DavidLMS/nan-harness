@@ -173,6 +173,8 @@ fn maps_every_tool_choice_form() {
 fn maps_generation_limits_and_passthrough_fields() {
     let cases = [
         (json!({"max_tokens": 300}), "max_output_tokens", json!(300)),
+        (json!({"max_tokens": 1}), "max_output_tokens", json!(16)),
+        (json!({"max_tokens": 16}), "max_output_tokens", json!(16)),
         (
             json!({"max_tokens": 300, "max_completion_tokens": 200}),
             "max_output_tokens",

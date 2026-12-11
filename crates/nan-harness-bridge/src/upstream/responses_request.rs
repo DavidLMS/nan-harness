@@ -57,7 +57,7 @@ pub(crate) fn chat_to_responses(chat_body: &Value) -> Result<Value, ApiError> {
     if let Some(limit) =
         present(chat, "max_completion_tokens").or_else(|| present(chat, "max_tokens"))
     {
-        body.insert("max_output_tokens".to_owned(), limit.clone());
+        body.insert("max_output_tokens".to_owned(), output_limit(limit));
     }
     if let Some(tools) = present(chat, "tools") {
         body.insert("tools".to_owned(), translate_tools(tools)?);
@@ -73,6 +73,18 @@ pub(crate) fn chat_to_responses(chat_body: &Value) -> Result<Value, ApiError> {
         body.insert("text".to_owned(), json!({"format": format}));
     }
     Ok(Value::Object(body))
+}
+
+/// NaN silently ignores a `max_output_tokens` below 16 (live probe,
+/// 2026-12-11: a limit of 1 returned an unbounded answer, while 16 stopped as
+/// `incomplete`). Raise smaller limits to the smallest bound NaN honours.
+const MIN_OUTPUT_TOKENS: u64 = 16;
+
+fn output_limit(limit: &Value) -> Value {
+    match limit.as_u64() {
+        Some(tokens) if tokens < MIN_OUTPUT_TOKENS => Value::from(MIN_OUTPUT_TOKENS),
+        _ => limit.clone(),
+    }
 }
 
 fn reject_unsupported_fields(chat: &Map<String, Value>) -> Result<(), ApiError> {
