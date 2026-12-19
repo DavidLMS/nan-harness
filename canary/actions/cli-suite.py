@@ -83,7 +83,7 @@ _GITHUB_REPOS = {
     "zcode": "zai-org/ZCode",
 }
 # Older Hermes releases use date tags and a pyproject version; newer releases
-# use SemVer tags with a 0.0.0 packaging placeholder. ZCode tracks main.
+# use SemVer tags that define runtime identity. ZCode tracks main.
 # Freeze a commit before reading either project version.
 _COMMIT_PINNED = frozenset({"hermes", "zcode"})
 FX_SOURCE = "https://releases.fx.sh/latest.txt"
@@ -281,15 +281,12 @@ def _pinned_project_version(repo, tag, fetch_json, fetch_document):
     project = tomllib.loads(fetch_document(
         "https://raw.githubusercontent.com/" + repo + "/" + commit + "/pyproject.toml"))["project"]
     version = _version(project["version"])
-    if version == "0.0.0":
-        # Current Hermes derives its runtime identity from release tags, not
-        # the packaging placeholder. Match upstream's stable-tag grammar, which
-        # excludes four-digit CalVer majors. Never compare the placeholder to the feed.
-        if not re.fullmatch(r"v(?:0|[1-9][0-9]{0,2})\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", tag):
-            raise _InvalidVersion("placeholder metadata requires a stable product release tag")
+    # Stable Hermes tags define runtime identity; packaging metadata may lag
+    # behind the release. Historical CalVer tags still use the project version.
+    if re.fullmatch(r"v(?:0|[1-9][0-9]{0,2})\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", tag):
         version = _version(tag)
-        if version == "0.0.0":
-            raise _InvalidVersion("release version is still a placeholder")
+    if version == "0.0.0":
+        raise _InvalidVersion("release version is still a placeholder")
     return version, commit
 
 

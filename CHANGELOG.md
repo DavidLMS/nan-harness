@@ -7,6 +7,11 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Resolve Hermes stable release versions from their immutable release tags when
+  upstream packaging metadata lags behind the installed runtime version.
+
 ## [0.1.40] - 2026-12-19
 
 ### Fixed

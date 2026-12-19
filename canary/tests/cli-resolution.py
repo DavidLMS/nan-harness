@@ -146,6 +146,17 @@ class CliResolutionTests(unittest.TestCase):
         self.assertEqual(fetch.call_args.args[0],
                          "https://api.github.com/repos/NousResearch/hermes-agent/commits/v0.21.6")
 
+    def test_hermes_stable_tag_overrides_stale_packaging_version(self):
+        for system, architecture in (("linux", "aarch64"), ("macos", "aarch64"), ("windows", "x86_64")):
+            with self.subTest(system=system):
+                commit = "b" * 40
+                fetch = Mock(side_effect=[{"tag_name": "v1.0.7"}, {"sha": commit}])
+                resolved, unresolved = suite.resolve_manifest(
+                    ["hermes"], system, architecture, "qwen3.6", fetch_json=fetch,
+                    fetch_document=lambda url: '[project]\nversion = "1.0.6"\n')
+                self.assertEqual(unresolved, [])
+                self.assertEqual((resolved[0].version, resolved[0].ref), ("1.0.7", commit))
+
     def test_hermes_never_resolves_a_placeholder_or_calver_as_the_product_version(self):
         for tag in ("v0.0.0", "v2026.9.11", "v0.21.6-rc.1", "v00.21.6"):
             with self.subTest(tag=tag):
