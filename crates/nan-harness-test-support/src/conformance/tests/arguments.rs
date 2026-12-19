@@ -346,3 +346,26 @@ async fn conformance_command_replaces_a_parent_api_key() {
     .expect("environment assertion command should run");
     assert!(output.status.success(), "{}", output.diagnostic());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn conformance_command_trusts_only_the_disposable_cline_workspace() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let workspace = tempfile::tempdir().expect("workspace should exist");
+    let script = workspace.path().join("assert-cline-environment.sh");
+    std::fs::write(&script, "#!/bin/sh\n[ \"$CLINE_TRUST_WORKSPACE\" = 1 ]\n")
+        .expect("environment assertion script should be written");
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700))
+        .expect("environment assertion script should be executable");
+    let output = conformance_command(
+        script,
+        HarnessKind::Cline,
+        workspace.path(),
+        "http://127.0.0.1:1/v1",
+    )
+    .run()
+    .await
+    .expect("environment assertion command should run");
+    assert!(output.status.success(), "{}", output.diagnostic());
+}

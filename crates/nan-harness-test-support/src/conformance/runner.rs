@@ -98,12 +98,19 @@ impl PublishedConformanceRunner {
         let started = Instant::now();
         let (inventory, observation, inventory_failure_reasons, inventory_process, available_tools) =
             scenarios::run_inventory(&self, registration).await;
+        let inventory_operational = inventory.status == ConformanceStatus::Passed;
         let scenarios = vec![
             inventory,
             self.run_tool_contracts(registration, &available_tools)
                 .await,
             scenarios::run_sentinel(&self, registration).await,
-            scenarios::run_external_prerequisite(&self, registration).await,
+            scenarios::run_external_prerequisite(
+                &self,
+                registration,
+                inventory_operational,
+                &available_tools,
+            )
+            .await,
         ];
         validate_published_scenario_set(&scenarios).map_err(ConformanceError::ReportShape)?;
         let outcome = scenarios.iter().all(|scenario| {
@@ -232,6 +239,7 @@ impl PublishedConformanceRunner {
                 workspace.path().join("nan-config"),
             )
             .env("HOME", &home);
+        let command = super::registry::trust_conformance_workspace(command, registration.kind);
         #[cfg(windows)]
         let mut command = environment::apply(command, workspace.path())
             .map_err(ConformanceError::Environment)?

@@ -7,6 +7,13 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Skip Claude external authentication scenarios only when a successful native
+  inventory confirms that the upstream tool is no longer available.
+- Explicitly trust disposable Cline conformance workspaces without changing
+  trust settings for normal user sessions.
+
 ## [0.1.39] - 2026-12-11
 
 ### Added

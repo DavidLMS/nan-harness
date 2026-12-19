@@ -216,7 +216,7 @@ pub fn conformance_command(
     workspace: impl AsRef<Path>,
     provider_base_url: &str,
 ) -> TerminalCommand {
-    TerminalCommand::new(nan_harness, workspace.as_ref())
+    let command = TerminalCommand::new(nan_harness, workspace.as_ref())
         .clear_environment()
         .args([
             OsString::from(harness.binary_name()),
@@ -240,8 +240,20 @@ pub fn conformance_command(
             "NAN_HARNESS_CONFIG_DIR",
             workspace.as_ref().join("nan-config"),
         )
-        .env("HOME", workspace.as_ref().join("home"))
-        .timeout(WRAPPER_TIMEOUT)
+        .env("HOME", workspace.as_ref().join("home"));
+    trust_conformance_workspace(command, harness).timeout(WRAPPER_TIMEOUT)
+}
+
+/// Trust only the disposable workspace owned by the conformance caller.
+pub(super) fn trust_conformance_workspace(
+    command: TerminalCommand,
+    harness: HarnessKind,
+) -> TerminalCommand {
+    if harness == HarnessKind::Cline {
+        command.env("CLINE_TRUST_WORKSPACE", "1")
+    } else {
+        command
+    }
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]

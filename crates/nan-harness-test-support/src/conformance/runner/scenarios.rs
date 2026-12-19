@@ -503,6 +503,8 @@ pub(super) async fn run_sentinel(
 pub(super) async fn run_external_prerequisite(
     runner: &PublishedConformanceRunner,
     registration: HarnessRegistration,
+    inventory_operational: bool,
+    available_tools: &BTreeSet<String>,
 ) -> ConformanceScenario {
     let started = Instant::now();
     progress_event("external-prerequisite", "scenario", "started", started);
@@ -518,6 +520,16 @@ pub(super) async fn run_external_prerequisite(
     };
     if registration.kind != HarnessKind::ClaudeCode {
         return failed_scenario("external-prerequisite", started);
+    }
+    // Claude can remove an externally authenticated built-in between releases. Keep the
+    // prerequisite contract strict when the tool is advertised, but do not turn an upstream tool
+    // removal into a bridge failure. The inventory scenario still records the closed drift fact.
+    if external_tool_missing_from_observed_inventory(
+        inventory_operational,
+        available_tools,
+        &entry.name,
+    ) {
+        return scenario("external-prerequisite", ConformanceStatus::Skipped, started);
     }
     let Ok(mut scenario_definition) = embedded_tool_scenario(registration.kind, &entry.scenario)
     else {
@@ -629,4 +641,76 @@ pub(super) async fn run_external_prerequisite(
         ConformanceStatus::Failed
     };
     scenario("external-prerequisite", status, started)
+}
+
+fn external_tool_missing_from_observed_inventory(
+    inventory_operational: bool,
+    available_tools: &BTreeSet<String>,
+    tool: &str,
+) -> bool {
+    inventory_operational && !available_tools.is_empty() && !available_tools.contains(tool)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        PublishedConformanceRunner, external_tool_missing_from_observed_inventory,
+        run_external_prerequisite,
+    };
+    use crate::conformance::registry::harness_registration;
+    use crate::conformance::report::ConformanceStatus;
+    use nan_harness_core::HarnessKind;
+    use std::collections::BTreeSet;
+
+    #[tokio::test]
+    async fn external_prerequisite_is_skipped_when_the_advertised_tool_is_absent() {
+        let registration = *harness_registration(HarnessKind::ClaudeCode)
+            .expect("Claude Code should be registered");
+        let runner = PublishedConformanceRunner::new("unused-nan-harness", HarnessKind::ClaudeCode);
+        let available_tools = BTreeSet::from(["Write".to_owned()]);
+
+        let scenario =
+            run_external_prerequisite(&runner, registration, true, &available_tools).await;
+
+        assert_eq!(scenario.status, ConformanceStatus::Skipped);
+    }
+
+    #[tokio::test]
+    async fn external_prerequisite_does_not_skip_when_the_tool_is_advertised() {
+        let registration = *harness_registration(HarnessKind::ClaudeCode)
+            .expect("Claude Code should be registered");
+        let runner = PublishedConformanceRunner::new(
+            "/definitely/missing/nan-harness",
+            HarnessKind::ClaudeCode,
+        );
+        let available_tools = BTreeSet::from(["DesignSync".to_owned()]);
+
+        let scenario =
+            run_external_prerequisite(&runner, registration, true, &available_tools).await;
+
+        assert_eq!(scenario.status, ConformanceStatus::Failed);
+    }
+
+    #[test]
+    fn external_prerequisite_does_not_skip_an_advertised_tool_or_unobserved_inventory() {
+        let advertised = BTreeSet::from(["DesignSync".to_owned(), "Write".to_owned()]);
+        let missing = BTreeSet::from(["Write".to_owned()]);
+        let empty = BTreeSet::new();
+
+        assert!(!external_tool_missing_from_observed_inventory(
+            true,
+            &advertised,
+            "DesignSync"
+        ));
+        assert!(!external_tool_missing_from_observed_inventory(
+            false,
+            &missing,
+            "DesignSync"
+        ));
+        assert!(!external_tool_missing_from_observed_inventory(
+            true,
+            &empty,
+            "DesignSync"
+        ));
+    }
 }
