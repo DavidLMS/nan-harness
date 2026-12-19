@@ -127,6 +127,7 @@ class WindowsProbeContracts(unittest.TestCase):
     def _run_live_fixture(self, harness="fx", *, exit_code=0, missing_child=False,
                           shell="pwsh", native_warning=False, failure_text="",
                           failure_model=None, quota_model=None,
+                          require_cline_trust=False,
                           usage_payload='{"schemaVersion":1,"status":"observed"}'):
         usage_command = ""
         if usage_payload == "unreadable":
@@ -142,6 +143,8 @@ class WindowsProbeContracts(unittest.TestCase):
             marker = root / "probe-result.json"
             child = root / "synthetic-live-child.ps1"
             child.write_text(
+                ("if ($env:CLINE_TRUST_WORKSPACE -cne '1') { exit 17 }\n"
+                 if require_cline_trust else "") +
                 ("if ($args -contains '" + quota_model + "') { Set-Content -NoNewline -LiteralPath $env:NAN_HARNESS_INTERNAL_CANARY_USAGE_FILE -Value '{\"schemaVersion\":1,\"status\":\"" +
                  ("quota-qwen38" if quota_model == "qwen3.8-flash" else "quota-deepseek-v4") + "\"}'; exit 7 }\n" if quota_model else "") +
                 ("if ($args -contains '" + failure_model + "') { exit 7 }\n" if failure_model else "") +
@@ -201,6 +204,11 @@ class WindowsProbeContracts(unittest.TestCase):
         value = self._run_live_fixture()
         self.assertEqual(value, {"schemaVersion": 2, "stage": "complete", "status": "passed",
                                  "diagnostics": [], "exitCode": 0})
+
+    def test_real_pwsh_cline_receives_disposable_workspace_trust(self):
+        value = self._run_live_fixture(harness="cline", require_cline_trust=True)
+        self.assertEqual(value["status"], "passed")
+        self.assertEqual(value["exitCode"], 0)
 
     def test_usage_failures_keep_closed_categories_through_the_daily_reader(self):
         cases = [(None, "missing"), ("unreadable", "unreadable"),

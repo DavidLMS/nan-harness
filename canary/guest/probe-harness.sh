@@ -249,7 +249,8 @@ case "$harness" in
       "$openclaw_json" >/dev/null
     ;;
   cline)
-    "$nan_command" cline --model "$model" -- --json --timeout 120 "$prompt" \
+    # This probe owns the disposable workspace; normal launches retain user trust policy.
+    CLINE_TRUST_WORKSPACE=1 "$nan_command" cline --model "$model" -- --json --timeout 120 "$prompt" \
       >"$output" 2>"$stderr_output"
     probe_stage='tool-evidence'
     grep -F 'read_files' "$output" "$stderr_output" >/dev/null

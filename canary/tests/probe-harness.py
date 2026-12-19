@@ -61,6 +61,8 @@ if os.environ.get("NAN_CANARY_FAKE_MODE") == "quota-" + model:
     Path(os.environ["NAN_HARNESS_INTERNAL_CANARY_USAGE_FILE"]).write_text(json.dumps({"schemaVersion": 1, "status": status}))
     raise SystemExit(1)
 subcommand = args[0]
+if subcommand == "cline" and os.environ.get("CLINE_TRUST_WORKSPACE") != "1":
+    raise SystemExit("Cline requires explicit trust for the disposable probe workspace")
 if subcommand == "prime" and any(flag in args for flag in ("--extension", "--no-extensions", "--tools")):
     raise SystemExit("Prime Rust rejects legacy extension and tool flags")
 if subcommand == "aider":
