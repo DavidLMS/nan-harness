@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 from daily_evidence import collect_release, pending, release_tags
 from release_gate import _asset_entries, digest
@@ -30,7 +31,20 @@ def command(args, **kwargs):
                           timeout=300, **kwargs).stdout
 
 
+# Read-only GitHub queries absorb API and CDN blips; attestation verification is
+# an integrity decision and is never repeated.
+GH_RETRY_DELAYS = (5, 15)
+GH_RETRYABLE = frozenset({("api",), ("release", "view"), ("release", "download")})
+
+
 def gh(*args):
+    retryable = tuple(args[:1]) in GH_RETRYABLE or tuple(args[:2]) in GH_RETRYABLE
+    delays = GH_RETRY_DELAYS if retryable else ()
+    for delay in delays:
+        try:
+            return command(["gh", *args])
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            time.sleep(delay)
     return command(["gh", *args])
 
 

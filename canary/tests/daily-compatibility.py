@@ -88,6 +88,26 @@ class DailyEvidenceTests(unittest.TestCase):
                     daily.release_identity("Acme/Fork", "v1.2.3")
                 self.assertEqual(gh.call_count, 1)
 
+    def test_github_reads_retry_transient_failures_but_attestation_does_not(self):
+        failure = subprocess.CalledProcessError(1, ["gh"])
+        for outcome in (failure, subprocess.TimeoutExpired(["gh"], 300)):
+            with patch.object(daily, "command", side_effect=[outcome, outcome, b"{}"]) as shell, \
+                    patch.object(daily.time, "sleep") as sleep:
+                self.assertEqual(daily.gh("api", "repos/Acme/Fork/releases/latest"), b"{}")
+                self.assertEqual(shell.call_count, 3)
+                self.assertEqual([call.args[0] for call in sleep.call_args_list], list(daily.GH_RETRY_DELAYS))
+        with patch.object(daily, "command", side_effect=[failure] * 3) as shell, \
+                patch.object(daily.time, "sleep"):
+            with self.assertRaises(subprocess.CalledProcessError):
+                daily.gh("release", "download", "available", "--repo", "Acme/Fork")
+            self.assertEqual(shell.call_count, 3)
+        with patch.object(daily, "command", side_effect=[failure]) as shell, \
+                patch.object(daily.time, "sleep") as sleep:
+            with self.assertRaises(subprocess.CalledProcessError):
+                daily.gh("attestation", "verify", "SHA256SUMS", "--repo", "Acme/Fork")
+            self.assertEqual(shell.call_count, 1)
+            sleep.assert_not_called()
+
     def test_channels_are_deduplicated_and_must_be_stable(self):
         self.assertEqual(evidence.release_tags({"version": "1.2.3"}, {"tag_name": "v1.2.3"}), ["v1.2.3"])
         self.assertEqual(evidence.release_tags({"version": "1.3.0"}, {"tag_name": "v1.2.3"}),
