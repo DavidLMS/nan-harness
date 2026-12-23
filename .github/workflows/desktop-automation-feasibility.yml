@@ -744,7 +744,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" > "$RUNNER_TEMP/qualification-artifacts.json"
+          # The artifact listing is read-only; retry brief GitHub API failures.
+          for attempt in 1 2 3; do
+            if gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" > "$RUNNER_TEMP/qualification-artifacts.json"; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep $((attempt * 10))
+          done
           python3 scripts/desktop-feasibility/select-qualification-artifacts.py \
             --metadata "$RUNNER_TEMP/qualification-artifacts.json" \
             --run-id "$GITHUB_RUN_ID" --source-sha "$GITHUB_SHA" \
