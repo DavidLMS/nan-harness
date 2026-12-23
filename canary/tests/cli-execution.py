@@ -203,6 +203,46 @@ class CliExecutionTests(unittest.TestCase):
                 self.assertIn(code, cell.INSTALL_FAILURE_CODES)
                 self.assertFalse(marker.exists())
 
+    def test_windows_github_metadata_diagnostic_keeps_only_closed_http_status(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            marker = Path(temporary) / 'installer-result.json'
+            for status in (403, 429, 503, None, 'PRIVATE_URL', True, 999):
+                marker.write_text(json.dumps(dict(schemaVersion=2, status='failed', reason='installer-failed',
+                    diagnostic=dict(subphase='metadata', executable='github-api', httpStatus=status,
+                                    url='PRIVATE_URL'))))
+                code = cell.windows_install_failure(marker, 'diagnostic-unknown')
+                expected = (f'windows-installer-github-metadata-http-{status}'
+                            if type(status) is int and status in cell.WINDOWS_DOWNLOAD_HTTP_STATUSES
+                            else 'windows-installer-github-metadata-failed')
+                self.assertEqual(code, expected)
+                self.assertIn(code, cell.INSTALL_FAILURE_CODES)
+                self.assertFalse(marker.exists())
+            for reason in ('expected-asset-missing', 'release-empty'):
+                marker.write_text(json.dumps(dict(schemaVersion=2, status='failed', diagnostic=dict(
+                    subphase='asset-selection', executable='github-api', assetReason=reason))))
+                self.assertEqual(cell.windows_install_failure(marker, 'diagnostic-unknown'),
+                                 'windows-installer-' + reason)
+            # Official platform probes keep their own closed asset reasons.
+            marker.write_text(json.dumps(dict(schemaVersion=2, status='failed', diagnostic=dict(
+                subphase='metadata', executable='official-metadata', httpStatus=503,
+                assetReason='metadata-request-failed'))))
+            self.assertEqual(cell.windows_install_failure(marker, 'diagnostic-unknown'),
+                             'windows-installer-metadata-request-failed')
+
+    def test_windows_npm_marker_projects_closed_transient_categories(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            marker = Path(temporary) / 'installer-result.json'
+            for npm, expected in (('registry-timeout', 'network-timeout'), ('registry-dns', 'network-dns'),
+                                  ('registry-connection', 'network-connection'), ('file-busy', 'file-busy'),
+                                  ('permission', 'permission'), ('package-not-found', 'package-not-found'),
+                                  ('npm-unknown', 'native-exit'), ('PRIVATE_SENTINEL', 'native-exit')):
+                marker.write_text(json.dumps(dict(schemaVersion=2, status='failed', diagnostic=dict(
+                    subphase='install', executable='npm-node', exitCode=1, npmCode=npm,
+                    processReason='exit-nonzero'))))
+                code = cell.windows_install_failure(marker, 'diagnostic-unknown')
+                self.assertEqual(code, 'windows-installer-' + expected)
+                self.assertIn(code, cell.INSTALL_FAILURE_CODES)
+
     def test_windows_installer_preserves_only_known_upstream_stages(self):
         with tempfile.TemporaryDirectory() as temporary:
             marker = Path(temporary) / "installer-result.json"
@@ -675,8 +715,10 @@ class CliExecutionTests(unittest.TestCase):
                         return type("Result", (), {"returncode": next(results)})()
                     with patch.object(sys, "argv", argv), \
                             patch.object(cli_suite.subprocess, "run", side_effect=retry_run), \
-                            patch.object(cli_suite.time, "sleep"):
+                            patch.object(cli_suite.time, "sleep") as sleep:
                         self.assertEqual(cli_suite.main(), expected)
+                    self.assertEqual([call.args[0] for call in sleep.call_args_list],
+                                     list(cli_suite.CELL_RETRY_DELAYS[:attempts - 1]) if expected != 3 else [])
                     installs = [cmd for cmd, _ in calls if cmd[2] == "install"]
                     self.assertEqual(len(installs), attempts)
                     self.assertEqual(len({cmd[cmd.index("--directory") + 1] for cmd in installs}), attempts)

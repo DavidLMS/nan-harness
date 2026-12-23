@@ -79,11 +79,11 @@ function Invoke-Native([string]$File, [string[]]$Arguments, [string]$Executable 
       # npm 10+ emits `npm error code`; older npm emits `npm ERR! code`.
       # Match only stable machine codes and command-resolution text; never
       # place provider output, URLs, paths, or credentials in the marker.
-      $npmCode = if ($errTask.Result -match '(?im)npm(?: ERR!| error) code (EAI_AGAIN|ECONNRESET|ETIMEDOUT|ENETUNREACH|ENOTFOUND|ECONNREFUSED|E404|ETARGET|EACCES|EPERM|CERT_HAS_EXPIRED|SELF_SIGNED_CERT_IN_CHAIN)') {
+      $npmCode = if ($errTask.Result -match '(?im)npm(?: ERR!| error) code (EAI_AGAIN|ECONNRESET|ETIMEDOUT|ENETUNREACH|ENOTFOUND|ECONNREFUSED|E404|ETARGET|EACCES|EPERM|EBUSY|CERT_HAS_EXPIRED|SELF_SIGNED_CERT_IN_CHAIN)') {
         switch ($Matches[1]) {
           'EAI_AGAIN' { 'registry-dns' }; 'ECONNRESET' { 'registry-connection' }; 'ETIMEDOUT' { 'registry-timeout' }
           'ENETUNREACH' { 'registry-unreachable' }; 'ENOTFOUND' { 'registry-dns' }; 'ECONNREFUSED' { 'registry-connection' }
-          'E404' { 'package-not-found' }; 'ETARGET' { 'package-not-found' }; 'EACCES' { 'permission' }; 'EPERM' { 'permission' }
+          'E404' { 'package-not-found' }; 'ETARGET' { 'package-not-found' }; 'EACCES' { 'permission' }; 'EPERM' { 'permission' }; 'EBUSY' { 'file-busy' }
           default { 'tls-certificate' }
         }
       } elseif ($errTask.Result -match "(?im)'?npm(?:\.cmd)?'? is not recognized|cannot find the path.*npm(?:\.cmd)?") {
@@ -146,9 +146,44 @@ function Invoke-Native([string]$File, [string[]]$Arguments, [string]$Executable 
   }
 }
 function Quote-CmdArgument([string]$Value) { return '"' + $Value.Replace('"', '\"') + '"' }
+# Hosted runners share egress addresses, so official release metadata and
+# downloads see brief DNS, connection, throttling and 5xx failures. Retry only
+# failures without a definitive HTTP answer; 404 and other client errors fail at
+# once. The rethrown record keeps its response for the closed diagnostic.
+$script:WebRetryDelays = @(5, 15, 30)
+function Test-TransientWebFailure([System.Management.Automation.ErrorRecord]$Record) {
+  $response = $Record.Exception.Response
+  if ($null -eq $response) { return $true }
+  $status = 0
+  try { $status = [int]$response.StatusCode } catch { return $true }
+  if ($status -in @(408, 429, 500, 502, 503, 504)) { return $true }
+  if ($status -ne 403) { return $false }
+  $values = $null
+  try { return $response.Headers.TryGetValues('X-RateLimit-Remaining', [ref]$values) -and @($values)[0] -eq '0' }
+  catch { return $false }
+}
+function Get-WebRetryDelay([System.Management.Automation.ErrorRecord]$Record, [int]$Default) {
+  $values = $null
+  try {
+    if ($Record.Exception.Response.Headers.TryGetValues('Retry-After', [ref]$values)) {
+      $seconds = 0
+      if ([int]::TryParse([string]@($values)[0], [ref]$seconds) -and $seconds -gt 0) { return [Math]::Min($seconds, 60) }
+    }
+  } catch { }
+  return $Default
+}
+function Invoke-WebWithRetry([scriptblock]$Request) {
+  for ($attempt = 0; ; $attempt++) {
+    try { return & $Request }
+    catch {
+      if ($attempt -ge $script:WebRetryDelays.Count -or -not (Test-TransientWebFailure $_)) { throw }
+      Start-Sleep -Seconds (Get-WebRetryDelay $_ $script:WebRetryDelays[$attempt])
+    }
+  }
+}
 function Invoke-Download([string]$Uri, [string]$Destination) {
   $ProgressPreference = 'SilentlyContinue'
-  try { Invoke-WebRequest -Uri $Uri -UseBasicParsing -TimeoutSec 180 -OutFile $Destination }
+  try { Invoke-WebWithRetry { Invoke-WebRequest -Uri $Uri -UseBasicParsing -TimeoutSec 180 -OutFile $Destination } }
   catch {
     $status = $null
     try { $status = [int]$_.Exception.Response.StatusCode } catch { }
@@ -230,7 +265,7 @@ function Invoke-HermesPinned([string]$ScriptPath, [string[]]$Arguments) {
 function GitHubReleaseAssets([string]$Repository, [string]$Tag) {
   $headers = @{ 'User-Agent' = 'nan-harness-windows-canary'; 'Accept' = 'application/vnd.github+json' }
   $api = "https://api.github.com/repos/$Repository/releases/tags/$Tag"
-  try { $release = Invoke-RestMethod -Uri $api -Headers $headers -TimeoutSec 30 }
+  try { $release = Invoke-WebWithRetry { Invoke-RestMethod -Uri $api -Headers $headers -TimeoutSec 30 } }
   catch {
     $status = $null
     try { $status = [int]$_.Exception.Response.StatusCode } catch { }
@@ -263,7 +298,7 @@ function Install-ArchiveAsset([string]$Uri, [string]$Pattern, [string]$OutputNam
 function Probe-OfficialWindowsMetadata([string]$Uri, [string]$Name) {
   $ProgressPreference = 'SilentlyContinue'
   try {
-    $response = Invoke-WebRequest -Uri $Uri -UseBasicParsing -TimeoutSec 30
+    $response = Invoke-WebWithRetry { Invoke-WebRequest -Uri $Uri -UseBasicParsing -TimeoutSec 30 }
     $text = [string]$response.Content
     if ($text -match '(?i)windows|win32|windows-x64|pc-windows') {
       Set-InstallDiagnostic 'metadata' 'official-metadata' $null $null ([int]$response.StatusCode) 'windows-mapping-missing'
@@ -289,7 +324,7 @@ try {
     'mimo-code' {
       $assetVersion = $Version
       if ($Version -eq 'latest') {
-        $release = Invoke-RestMethod 'https://api.github.com/repos/XiaomiMiMo/MiMo-Code/releases/latest'
+        $release = Invoke-WebWithRetry { Invoke-RestMethod 'https://api.github.com/repos/XiaomiMiMo/MiMo-Code/releases/latest' -TimeoutSec 30 }
         $assetVersion = $release.tag_name -replace '^v',''
       }
       $architecture = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }

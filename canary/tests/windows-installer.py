@@ -139,6 +139,19 @@ catch { exit 7 }
         for marker in ("subphase", "executable", "exitCode", "win32Error", "httpStatus", "assetReason", "npmCode", "pipCategory"):
             self.assertIn(marker, SCRIPT)
 
+    def test_official_web_requests_retry_only_transient_failures(self):
+        self.assertIn("$script:WebRetryDelays = @(5, 15, 30)", SCRIPT)
+        self.assertIn("if ($status -in @(408, 429, 500, 502, 503, 504)) { return $true }", SCRIPT)
+        self.assertIn("'X-RateLimit-Remaining'", SCRIPT)
+        self.assertIn("[Math]::Min($seconds, 60)", SCRIPT)
+        for request in ("Invoke-WebWithRetry { Invoke-WebRequest -Uri $Uri -UseBasicParsing -TimeoutSec 180 -OutFile $Destination }",
+                        "Invoke-WebWithRetry { Invoke-RestMethod -Uri $api -Headers $headers -TimeoutSec 30 }"):
+            self.assertIn(request, SCRIPT)
+        bare = [line for line in SCRIPT.splitlines()
+                if ("Invoke-WebRequest" in line or "Invoke-RestMethod" in line) and "Invoke-WebWithRetry" not in line]
+        self.assertEqual(bare, [])
+        self.assertIn("'EBUSY' { 'file-busy' }", SCRIPT)
+
     def test_private_logs_are_removed_on_success_and_failure(self):
         self.assertIn("finally", SCRIPT)
         self.assertIn("Remove-Item -LiteralPath $stdoutLog,$stderrLog", SCRIPT)

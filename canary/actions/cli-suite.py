@@ -86,6 +86,9 @@ _GITHUB_REPOS = {
 # use SemVer tags that define runtime identity. ZCode tracks main.
 # Freeze a commit before reading either project version.
 _COMMIT_PINNED = frozenset({"hermes", "zcode"})
+# Fresh-directory cell retries absorb registry, CDN and GitHub API blips that
+# outlast a few seconds; one cell runs per job, so the 150 s worst case is bounded.
+CELL_RETRY_DELAYS = (15, 45, 90)
 FX_SOURCE = "https://releases.fx.sh/latest.txt"
 _TEXT_SOURCES = {
     "fx": FX_SOURCE,
@@ -643,7 +646,7 @@ def main():
                 failures.append(harness)
                 break
             report.unlink(missing_ok=True)
-            time.sleep(5 * attempt)
+            time.sleep(CELL_RETRY_DELAYS[attempt - 1])
     if failures:
         print("One or more hosted CLI cells failed; sanitized reports were retained.", file=sys.stderr)
         return 1
