@@ -866,12 +866,29 @@ not authorize a retry or expose renderer content.
 ### Desktop semantic qualification retries
 
 The hosted `deterministic-full` workflow allows at most three complete ephemeral
-qualification attempts, with 5 and 10 second delays. Only native interaction
-failures (timeout, focus/window changes, occlusion, application exit, selector
-misses or unsupported actions) are eligible after validated application, global,
-clipboard and foreground cleanup. Process cleanup exceptions, invalid evidence,
-identity failures and semantic mismatches stop immediately. Startup diagnostics
-remain single-attempt. Each retry creates a new checker session and fact directory;
+qualification attempts, with 5 and 10 second delays. The qualification runner
+always uses the checker's deterministic mode: the scripted local provider answers
+and NaN calls are disabled, so a replayed prompt never reaches a real provider.
+Two closed retry bases exist:
+
+- `no-submission`: native interaction failures (timeout, focus/window changes,
+  occlusion, application exit, selector misses or unsupported actions) and the
+  closed cases below prove that no prompt was dispatched. This is the strict
+  policy a live session would need.
+- `deterministic-replay`: any other blocked attempt, including semantic
+  mismatches and `cleanup-failed`, because only the scripted provider saw the
+  submission. Cancellation, instrumented diagnostics and attempts without three
+  probe results are not replayed.
+
+Either basis also requires validated clipboard and foreground restoration. When
+application and global cleanup both passed, the next attempt starts directly.
+Otherwise the runner first runs `nanh-desktop-check cleanup <run-id>` for the
+reported run, with the same allowlisted session environment, and retries only if
+that recovery succeeds; a failed recovery stops as before, so no attempt runs on
+top of unproven state. Process cleanup exceptions, invalid evidence and identity
+failures still stop immediately. A failure that reproduces on every attempt still
+blocks the cell. Startup diagnostics remain single-attempt. Each retry creates a
+new checker session and fact directory;
 the frozen installation is reused and its identity rechecked. Claude Desktop on
 Windows holds one foreground-timeout session across all attempts, because Windows
 can refuse to change that setting again after the first one; the original value
@@ -914,6 +931,10 @@ cleaned-session retry policy; no replacement control is adopted. Missing boundar
 proof and actual submitted-response mismatches remain terminal.
 
 The `desktop-qualification-attempts-*` artifacts retain closed reductions of all
-completed attempts. Private reports and native facts remain on the disposable
-runner. The canonical qualification artifact always describes the final complete
-attempt; passing probes from different attempts are never combined.
+completed attempts, each with its closed `retry` decision, basis and cleanup
+recovery. Private reports and native facts remain on the disposable runner. The
+canonical qualification artifact always describes the final complete attempt;
+passing probes from different attempts are never combined. Its `priorAttempts`
+field and the job summary list each retried attempt's own outcome, cleanup and
+probe reasons unchanged, so a pass after retries remains visible as flake
+evidence.

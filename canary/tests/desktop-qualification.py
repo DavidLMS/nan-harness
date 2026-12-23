@@ -29,6 +29,92 @@ class QualificationRetryTests(unittest.TestCase):
                         dict(status='failed', reason='action-unsupported'),
                         dict(status='passed'), dict(status='passed')])
 
+    def deterministic(self, reason='response-mismatch'):
+        # Hosted Hermes Linux shape: the prompt was submitted, so only the
+        # deterministic replay basis can admit another cleaned session.
+        submitted = dict(status='failed', reason=reason,
+                         steps=['launched', 'input-submitted', 'response-verified', 'tool-verified'])
+        passed = dict(status='passed', steps=['launched', 'input-submitted', 'response-verified',
+                                              'tool-verified', 'error-recovered'])
+        return {**self.result(), 'app': 'hermes-desktop', 'platform': 'linux',
+                'evidenceMode': 'deterministic', 'probes': [submitted, passed, passed]}
+
+    def test_deterministic_attempt_replays_any_failure_in_a_cleaned_session(self):
+        failed = self.deterministic()
+        self.assertFalse(runner.retryable_qualification(failed))
+        self.assertEqual(runner.deterministic_retry_basis(failed), 'deterministic-replay')
+        passed = {**failed, 'outcome': 'passed', 'reason': None,
+                  'probes': [failed['probes'][1]] * 3}
+        status, count, history = self.execute([failed, passed], [1, 0], app='hermes-desktop')
+        self.assertEqual((status, count), (0, 2))
+        # The earlier attempt keeps its own reason; nothing is relabeled.
+        self.assertEqual(history[0]['probes'][0]['reason'], 'response-mismatch')
+        self.assertEqual(history[0]['retry'], dict(decision='retried', basis='deterministic-replay',
+                                                   recovery='not-needed'))
+        self.assertNotIn('retry', history[1])
+        # A real failure that reproduces on every attempt still fails.
+        status, count, history = self.execute([failed] * 3, [1] * 3, app='hermes-desktop')
+        self.assertEqual((status, count), (1, 3))
+        self.assertEqual([item['retry']['decision'] for item in history], ['retried', 'retried', 'attempt-limit'])
+        for reason in ('cleanup-failed', 'input-mismatch', 'tool-mismatch', 'provider-failed', 'isolation-unavailable'):
+            self.assertEqual(runner.deterministic_retry_basis(self.deterministic(reason)), 'deterministic-replay')
+
+    def test_replay_never_applies_outside_deterministic_evidence(self):
+        failed = self.deterministic()
+        for change in ({'evidenceMode': 'live'}, {'evidenceMode': None},
+                       {'reason': 'instrumented-diagnostic'}, {'probes': failed['probes'][:2]},
+                       {'probes': [failed['probes'][1]] * 3},
+                       {'probes': [{**failed['probes'][0], 'reason': 'cancelled'}, *failed['probes'][1:]]},
+                       {'semanticObservations': [{'clipboardCleanup': 'failed'}]},
+                       {'semanticObservations': [{'mechanism': 'windows-foreground-session', 'restored': False}]}):
+            with self.subTest(change=change):
+                self.assertIsNone(runner.deterministic_retry_basis({**failed, **change}))
+                self.assertEqual(self.execute([{**failed, **change}], [1], app='hermes-desktop')[:2], (1, 1))
+        with patch.object(runner, 'CHECKER_MODE', 'live'):
+            self.assertIsNone(runner.deterministic_retry_basis(failed))
+
+    def test_unproven_cleanup_retries_only_after_checker_recovery(self):
+        failed = self.deterministic()
+        passed = {**failed, 'outcome': 'passed', 'reason': None, 'probes': [failed['probes'][1]] * 3}
+        for change in ({'appCleanup': 'failed'}, {'globalCleanup': 'failed'}, {'globalCleanup': None}):
+            unsafe = {**failed, **change}
+            with self.subTest(change=change), patch.object(runner, 'recover_attempt', return_value=True) as recovery:
+                status, count, history = self.execute([unsafe, passed], [1, 0], app='hermes-desktop')
+                self.assertEqual((status, count), (0, 2))
+                recovery.assert_called_once()
+                self.assertEqual(history[0]['retry'], dict(decision='retried', basis='deterministic-replay',
+                                                           recovery='recovered'))
+        with patch.object(runner, 'recover_attempt', side_effect=OSError()):
+            with self.assertRaises(OSError):
+                self.execute([{**failed, 'appCleanup': 'failed'}], [1], app='hermes-desktop')
+
+    def test_recovery_uses_the_checker_cleanup_command_for_the_reported_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            args = argparse.Namespace(directory=root, checker=root / 'checker')
+            calls = []
+
+            def command(argv, directory, **options):
+                calls.append((argv, directory, options))
+                return statuses.pop(0)
+            env = {'GITHUB_ACTIONS': 'true', 'HOME': '/home/runner', 'XDG_STATE_HOME': '/state',
+                   'NAN_API_KEY': 'PRIVATE', 'GH_TOKEN': 'PRIVATE'}
+            with patch.object(runner, 'private_command', side_effect=command), patch.dict(
+                    runner.os.environ, env, clear=True):
+                statuses = [0, 1]
+                (root / 'report.json').write_text(json.dumps({'runId': 'a' * 32}))
+                self.assertTrue(runner.recover_attempt(args))
+                self.assertFalse(runner.recover_attempt(args))
+                for run_id in ('A' * 32, 'a' * 31, '../' + 'a' * 29, None):
+                    (root / 'report.json').write_text(json.dumps({'runId': run_id}))
+                    self.assertFalse(runner.recover_attempt(args))
+            self.assertEqual(len(calls), 2)
+            argv, directory, options = calls[0]
+            self.assertEqual(argv, [str(root / 'checker'), 'cleanup', 'a' * 32])
+            self.assertEqual(directory, root)
+            self.assertEqual(options['environment'],
+                             {'GITHUB_ACTIONS': 'true', 'HOME': '/home/runner', 'XDG_STATE_HOME': '/state'})
+
     def test_workflow_command_passes_zed_session_admission(self):
         import os
         import shlex
@@ -201,7 +287,8 @@ class QualificationRetryTests(unittest.TestCase):
                   'probes': [dict(status='passed')] * 3}
         status, count, history = self.execute([failed, passed], [1, 0])
         self.assertEqual((status, count), (0, 2))
-        self.assertEqual(history, [failed, passed])
+        retry = dict(decision='retried', basis='no-submission', recovery='not-needed')
+        self.assertEqual(history, [{**failed, 'retry': retry}, passed])
 
     def test_claude_windows_holds_one_foreground_session_across_attempts(self):
         from contextlib import contextmanager
@@ -228,12 +315,82 @@ class QualificationRetryTests(unittest.TestCase):
 
     def test_exhaustion_and_uncertain_cleanup_stop(self):
         failed = self.result()
-        self.assertEqual(self.execute([failed] * 3, [1] * 3)[:2], (1, 3))
-        unsafe = {**failed, 'globalCleanup': 'failed'}
-        self.assertEqual(self.execute([unsafe], [1])[:2], (1, 1))
+        status, count, history = self.execute([failed] * 3, [1] * 3)
+        self.assertEqual((status, count), (1, 3))
+        self.assertEqual(history[-1]['retry'], dict(decision='attempt-limit', basis='no-submission', recovery=None))
+        unsafe = {**self.deterministic(), 'globalCleanup': 'failed'}
+        with patch.object(runner, 'recover_attempt', return_value=False) as recovery:
+            status, count, history = self.execute([unsafe], [1])
+        self.assertEqual((status, count), (1, 1))
+        recovery.assert_called_once()
+        self.assertEqual(history[0]['retry'], dict(decision='recovery-failed', basis='deterministic-replay',
+                                                   recovery='failed'))
         from cell import CleanupError
         self.assertEqual(self.execute([], [], CleanupError())[:2], (None, 1))
         self.assertEqual(self.execute([], [], ValueError('identity changed'))[:2], (None, 1))
+
+
+class PriorAttemptEvidenceTests(unittest.TestCase):
+    def attempt(self, decision='retried', reason='response-mismatch'):
+        value = q.envelope('hermes-desktop', 'linux', 'x86_64', 'a' * 40)
+        value.update(reason='incomplete-acceptance', appCleanup='passed', globalCleanup='passed',
+                     probes=[dict(status='failed', reason=reason, steps=['launched'], inputMode='renderer-dom-and-keyboard'),
+                             dict(status='passed', steps=[]), dict(status='passed', steps=[])],
+                     retry=dict(decision=decision, basis='deterministic-replay', recovery='not-needed'))
+        return value
+
+    def test_only_retried_attempts_are_closed_prior_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(q.prior_attempts(None, 'hermes-desktop', 'linux', 'a' * 40), [])
+            self.assertEqual(q.prior_attempts(root / 'absent', 'hermes-desktop', 'linux', 'a' * 40), [])
+            (root / 'attempt-1.json').write_text(json.dumps(self.attempt()))
+            (root / 'attempt-2.json').write_text(json.dumps(self.attempt('attempt-limit', 'cleanup-failed')))
+            prior = q.prior_attempts(root, 'hermes-desktop', 'linux', 'a' * 40)
+            self.assertEqual(prior, [dict(attempt=1, outcome='blocked', reason='incomplete-acceptance',
+                                          appCleanup='passed', globalCleanup='passed',
+                                          probes=[dict(status='failed', reason='response-mismatch'),
+                                                  dict(status='passed', reason=None),
+                                                  dict(status='passed', reason=None)],
+                                          retryBasis='deterministic-replay', cleanupRecovery='not-needed')])
+            recovered = self.attempt()
+            recovered.update(appCleanup='failed', retry={**recovered['retry'], 'recovery': 'recovered'})
+            (root / 'attempt-2.json').write_text(json.dumps(recovered))
+            prior = q.prior_attempts(root, 'hermes-desktop', 'linux', 'a' * 40)
+            self.assertEqual([(item['attempt'], item['appCleanup'], item['cleanupRecovery']) for item in prior],
+                             [(1, 'passed', 'not-needed'), (2, 'failed', 'recovered')])
+            for path, change in (('attempt-1.json', {'sourceSha': 'b' * 40}),
+                                 ('attempt-1.json', {'app': 'zed-desktop'}),
+                                 ('attempt-1.json', {'outcome': 'passed'}),
+                                 ('attempt-1.json', {'probes': [dict(status='failed', reason='PRIVATE')] * 3}),
+                                 ('attempt-1.json', {'retry': dict(decision='retried', basis='PRIVATE', recovery='not-needed')}),
+                                 ('attempt-2.json', {'retry': dict(decision='retried', basis='no-submission', recovery='failed')})):
+                with self.subTest(change=change):
+                    valid = (root / path).read_text()
+                    (root / path).write_text(json.dumps({**json.loads(valid), **change}))
+                    with self.assertRaises(ValueError):
+                        q.prior_attempts(root, 'hermes-desktop', 'linux', 'a' * 40)
+                    (root / path).write_text(valid)
+
+    def test_aggregate_requires_ordered_bounded_prior_attempts(self):
+        with tempfile.TemporaryDirectory() as root:
+            for index, item in enumerate(q.matrix()['include']):
+                directory = Path(root) / str(index)
+                directory.mkdir()
+                (directory / 'qualification.json').write_text(json.dumps(q.envelope(
+                    item['app'], item['platform'], item['architecture'], 'a' * 40)))
+            first = Path(root) / '0/qualification.json'
+            value = json.loads(first.read_text())
+            first.write_text(json.dumps({**value, 'priorAttempts': [dict(attempt=1), dict(attempt=2)]}))
+            self.assertEqual(q.aggregate(root, 'a' * 40)['qualification'], 'incomplete')
+            for invalid in (None, [dict(attempt=2)], [dict(attempt=1)] * 2, [dict(attempt=1), dict(attempt=2), dict(attempt=3)], ['PRIVATE']):
+                first.write_text(json.dumps({**value, 'priorAttempts': invalid}))
+                with self.assertRaises(ValueError):
+                    q.aggregate(root, 'a' * 40)
+            del value['priorAttempts']
+            first.write_text(json.dumps(value))
+            with self.assertRaises(ValueError):
+                q.aggregate(root, 'a' * 40)
 
 
 class CodexProjectPreflightTests(unittest.TestCase):

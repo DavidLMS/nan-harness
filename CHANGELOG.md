@@ -21,6 +21,10 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Re-acquire Hermes Desktop Send focus a bounded number of times before the
   qualification driver presses Enter, and report a Send that never holds focus
   before any provider request as a focus change rather than a response mismatch.
+- Retry any blocked deterministic Desktop qualification attempt in a cleaned
+  session, up to the configured attempts, once its cleanup is proven or the
+  checker's own recovery succeeds. Earlier attempt reasons stay in the
+  qualification report and summary; live submissions are never replayed.
 
 ## [0.1.40] - 2026-12-19
 

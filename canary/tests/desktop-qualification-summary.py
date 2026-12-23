@@ -42,12 +42,33 @@ class SummaryTests(unittest.TestCase):
     def test_retry_eligibility_uses_runner_policy(self):
         value = report()
         value['probes'][1] = dict(status='failed', reason='action-unsupported')
-        self.assertIn('Retry policy: **eligible**', summary.render(value))
-        value['globalCleanup'] = 'failed'
+        self.assertIn('Retry policy: **eligible (no-submission)**', summary.render(value))
+        value['probes'][1] = dict(status='failed', reason='response-mismatch')
         self.assertIn('Retry policy: **ineligible**', summary.render(value))
-        with patch.object(summary._runner, 'retryable_qualification', return_value=True) as policy:
-            self.assertIn('Retry policy: **eligible**', summary.render(value))
+        value['evidenceMode'] = 'deterministic'
+        self.assertIn('Retry policy: **eligible (deterministic-replay)**', summary.render(value))
+        value['globalCleanup'] = 'failed'
+        self.assertIn('Retry policy: **eligible after recovery (deterministic-replay)**', summary.render(value))
+        with patch.object(summary._runner, 'deterministic_retry_basis', return_value=None) as policy:
+            self.assertIn('Retry policy: **ineligible**', summary.render(value))
             policy.assert_called_once_with(value)
+
+    def test_earlier_attempts_remain_visible_after_a_final_pass(self):
+        value = report()
+        value.update(outcome='passed', reason=None, probes=[dict(status='passed')] * 3, priorAttempts=[
+            dict(attempt=1, outcome='blocked', reason='incomplete-acceptance', appCleanup='failed',
+                 globalCleanup='failed', probes=[dict(status='failed', reason='response-mismatch'),
+                                                  dict(status='passed', reason=None),
+                                                  dict(status='blocked', reason='<PRIVATE_MARKDOWN>')],
+                 retryBasis='deterministic-replay', cleanupRecovery='recovered')])
+        text = summary.render(value)
+        self.assertIn('Outcome: **passed**', text)
+        self.assertIn('Earlier attempts retried: **1**', text)
+        self.assertIn('- Attempt 1: **blocked**; probe reasons response-mismatch, none, unavailable; '
+                      'retry basis **deterministic-replay**; cleanup **recovered**.', text)
+        self.assertNotIn('PRIVATE', text)
+        with self.assertRaises(ValueError):
+            summary.render({**value, 'priorAttempts': [{}] * 3})
 
     def test_private_and_unrecognized_values_never_reach_markdown(self):
         value = report()
