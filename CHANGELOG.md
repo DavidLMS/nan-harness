@@ -12,6 +12,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Explicitly trust the disposable Cline live-probe workspace on Unix and Windows.
 - Resolve Hermes stable release versions from their immutable release tags when
   upstream packaging metadata lags behind the installed runtime version.
+- Report a Codex Desktop renderer page-set change before the qualification
+  driver attaches as a window change, so the weekly Desktop qualification
+  retries a cleaned session instead of recording a response mismatch.
 
 ## [0.1.40] - 2026-12-19
 

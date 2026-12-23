@@ -66,6 +66,25 @@ enum AttachmentFailure {
     InitialScope,
 }
 
+/// Closed renderer page-set counts recorded only for a `page-count` attachment
+/// failure; `observed` is absent above the driver's bound.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AttachmentPageCounts {
+    expected: u8,
+    #[serde(deserialize_with = "diagnostics::required_nullable")]
+    observed: Option<u8>,
+}
+
+impl AttachmentPageCounts {
+    fn valid(&self) -> bool {
+        (1..=2).contains(&self.expected)
+            && self
+                .observed
+                .is_none_or(|observed| observed <= 32 && observed != self.expected)
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 enum ComposerAdmissionFailure {
@@ -176,6 +195,12 @@ struct Facts {
     pre_attach_failure: Option<PreAttachFailure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     attachment_failure: Option<AttachmentFailure>,
+    #[serde(
+        default,
+        deserialize_with = "diagnostics::present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    attachment_page_counts: Option<AttachmentPageCounts>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     composer_admission_failure: Option<ComposerAdmissionFailure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -212,7 +237,9 @@ impl Facts {
     }
 
     fn diagnostics_valid(&self) -> bool {
-        (self.retry_viewport_reveal.is_none() || self.retry_control.confirmed())
+        self.attachment_page_counts.as_ref().is_none_or(|counts| {
+            matches!(self.attachment_failure, Some(AttachmentFailure::PageCount)) && counts.valid()
+        }) && (self.retry_viewport_reveal.is_none() || self.retry_control.confirmed())
             && self.retry_click_refusal.as_ref().map_or_else(
                 || self.retry_guard_spotlight.is_none(),
                 |refusal| {
@@ -262,7 +289,45 @@ impl Facts {
             }
         }
     }
+    /// The renderer page set differed from the published binding before this
+    /// driver attached, so it never read or touched the conversation. A late
+    /// auxiliary page is a window change; it is not evidence about a response.
+    fn page_set_changed_before_attachment(&self) -> bool {
+        self.schema_version == 1
+            && self.mechanism == "codex-renderer-qualification"
+            && self.diagnostics_only.confirmed()
+            && matches!(self.error_category, Some(DriverError::OwnershipLost))
+            && matches!(self.attachment_failure, Some(AttachmentFailure::PageCount))
+            && self.attachment_page_counts.is_some()
+            && self.pre_attach_failure.is_none()
+            && self.composer_admission_failure.is_none()
+            && self.composer_readiness_observation.is_none()
+            && self.retry_click_phase.is_none()
+            && self.retry_click_refusal.is_none()
+            && self.retry_guard_spotlight.is_none()
+            && self.retry_viewport_reveal.is_none()
+            && self.assistant_turn_count == 0
+            && [
+                self.attached,
+                self.binding_verified,
+                self.unique_composer,
+                self.input_readback,
+                self.input_submitted,
+                self.user_turn_observed,
+                self.response_verified,
+                self.error_observed,
+                self.retry_control,
+                self.retry_attempted,
+                self.retry_completed,
+            ]
+            .iter()
+            .all(|evidence| !evidence.confirmed())
+    }
+
     fn failure_reason(&self, turn: DomTurn<'_>) -> Reason {
+        if self.page_set_changed_before_attachment() {
+            return Reason::WindowChanged;
+        }
         // A refused admission dispatched no retry. A fresh, fully cleaned session
         // may retry this native interaction without accepting a response mismatch.
         if matches!(turn.action, DomAction::Retry)
@@ -598,6 +663,114 @@ mod tests {
             TurnReservation::default().reserve(retry),
             Err(Reason::IsolationUnavailable)
         );
+    }
+
+    #[test]
+    fn page_set_change_before_attachment_is_a_window_change_not_a_response() {
+        // Shape of a hosted Linux Ready turn whose renderer gained a page after
+        // the binding was published; the driver attached to nothing.
+        let value = serde_json::json!({
+            "schemaVersion":1,"mechanism":"codex-renderer-qualification","diagnosticsOnly":true,
+            "endpointOwned":false,"targetVerified":false,"attached":false,"bindingVerified":false,
+            "auxiliaryInert":false,"codingComposerReady":false,"uniqueComposer":false,"inputReadback":false,
+            "inputSubmitted":false,"userTurnObserved":false,"assistantTurnCount":0,"responseVerified":false,
+            "errorObserved":false,"retryControl":false,"retryAttempted":false,"retryCompleted":false,
+            "errorCategory":"ownership-lost","attachmentFailure":"page-count",
+            "attachmentPageCounts":{"expected":1,"observed":2}
+        });
+        let facts: Facts = serde_json::from_value(value.clone()).unwrap();
+        assert!(facts.diagnostics_valid());
+        for action in [DomAction::Ready, DomAction::Submit, DomAction::Retry] {
+            let turn = turn(action, DomPurpose::Response);
+            assert!(!facts.ui_verified(turn));
+            assert_eq!(facts.failure_reason(turn), Reason::WindowChanged);
+        }
+        let ready = turn(DomAction::Ready, DomPurpose::Response);
+        let overflow = serde_json::json!({"expected":2,"observed":null});
+        let mut changed = value.clone();
+        changed["attachmentPageCounts"] = overflow;
+        let facts: Facts = serde_json::from_value(changed).unwrap();
+        assert!(facts.diagnostics_valid());
+        assert_eq!(facts.failure_reason(ready), Reason::WindowChanged);
+
+        // Any other attachment failure, or any sign the conversation was touched,
+        // keeps the strict response classification.
+        for (key, replacement) in [
+            ("attachmentFailure", "main-identity".into()),
+            ("attachmentFailure", "main-focus".into()),
+            ("errorCategory", "query-failed".into()),
+            ("attachmentPageCounts", serde_json::Value::Null),
+            ("attached", true.into()),
+            ("bindingVerified", true.into()),
+            ("uniqueComposer", true.into()),
+            ("inputReadback", true.into()),
+            ("inputSubmitted", true.into()),
+            ("userTurnObserved", true.into()),
+            ("responseVerified", true.into()),
+            ("errorObserved", true.into()),
+            ("retryControl", true.into()),
+            ("retryAttempted", true.into()),
+            ("assistantTurnCount", 1.into()),
+            ("retryClickPhase", "admission".into()),
+        ] {
+            let mut changed = value.clone();
+            if replacement.is_null() {
+                changed.as_object_mut().unwrap().remove(key);
+            } else {
+                changed[key] = replacement;
+            }
+            let facts: Facts = serde_json::from_value(changed).unwrap();
+            assert_eq!(
+                facts.failure_reason(ready),
+                Reason::ResponseMismatch,
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn attachment_page_counts_are_closed_page_count_evidence() {
+        let value = serde_json::json!({
+            "schemaVersion":1,"mechanism":"codex-renderer-qualification","diagnosticsOnly":true,
+            "endpointOwned":false,"targetVerified":false,"attached":false,"bindingVerified":false,
+            "auxiliaryInert":false,"codingComposerReady":false,"uniqueComposer":false,"inputReadback":false,
+            "inputSubmitted":false,"userTurnObserved":false,"assistantTurnCount":0,"responseVerified":false,
+            "errorObserved":false,"retryControl":false,"retryAttempted":false,"retryCompleted":false,
+            "errorCategory":"ownership-lost","attachmentFailure":"page-count",
+            "attachmentPageCounts":{"expected":2,"observed":1}
+        });
+        assert!(
+            serde_json::from_value::<Facts>(value.clone())
+                .unwrap()
+                .diagnostics_valid()
+        );
+        for counts in [
+            serde_json::json!({"expected":1,"observed":1}),
+            serde_json::json!({"expected":0,"observed":1}),
+            serde_json::json!({"expected":3,"observed":1}),
+            serde_json::json!({"expected":1,"observed":33}),
+        ] {
+            let mut changed = value.clone();
+            changed["attachmentPageCounts"] = counts.clone();
+            let facts: Facts = serde_json::from_value(changed).unwrap();
+            assert!(!facts.diagnostics_valid(), "{counts}");
+        }
+        let mut changed = value.clone();
+        changed["attachmentFailure"] = "main-identity".into();
+        assert!(
+            !serde_json::from_value::<Facts>(changed)
+                .unwrap()
+                .diagnostics_valid()
+        );
+        for invalid in [
+            serde_json::Value::Null,
+            serde_json::json!({"expected":1,"observed":2,"url":"private"}),
+            serde_json::json!({"expected":1}),
+        ] {
+            let mut changed = value.clone();
+            changed["attachmentPageCounts"] = invalid;
+            assert!(serde_json::from_value::<Facts>(changed).is_err());
+        }
     }
 
     #[test]

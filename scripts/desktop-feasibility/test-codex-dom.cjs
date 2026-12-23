@@ -63,9 +63,25 @@ for(const change of [{timeoutMs:45001},{action:'unknown'},{prompt:'arbitrary'},
   alter=value=>{value.loader+='changed';};
   assert.equal(await bindRecordedMain(browser,binding,()=>owned,deadline,read),null);
   alter=()=>{};pages=[main,aux,{}];
-  assert.equal(await bindRecordedMain(browser,binding,()=>owned,deadline,read),null);
+  const observedFailures=[];
+  assert.equal(await bindRecordedMain(browser,binding,()=>owned,deadline,read,false,null,
+    (...args)=>observedFailures.push(args)),null);
+  assert.deepEqual(observedFailures,[['page-count',{expected:2,observed:3}]]);
+  observedFailures.length=0;pages=[main];
+  assert.equal(await bindRecordedMain(browser,{...binding,auxiliary:null},()=>owned,deadline,read,false,null,
+    (...args)=>observedFailures.push(args)),main);
+  pages=[main,aux];
+  assert.equal(await bindRecordedMain(browser,{...binding,auxiliary:null},()=>owned,deadline,read,false,null,
+    (...args)=>observedFailures.push(args)),null);
+  assert.deepEqual(observedFailures,[['page-count',{expected:1,observed:2}]]);
+  observedFailures.length=0;pages=Array(33).fill(main);
+  assert.equal(await bindRecordedMain(browser,binding,()=>owned,deadline,read,false,null,
+    (...args)=>observedFailures.push(args)),null);
+  assert.deepEqual(observedFailures,[['page-count',{expected:2,observed:null}]]);
   pages=[main,aux];owned=false;
-  assert.equal(await bindRecordedMain(browser,binding,()=>owned,deadline,read),null);
+  assert.equal(await bindRecordedMain(browser,binding,()=>owned,deadline,read,false,null,
+    (...args)=>observedFailures.push(args)),null);
+  assert.deepEqual(observedFailures.at(-1),['ownership',undefined]);
   owned=true;main.evaluate=async()=>false;
   assert.equal(await bindRecordedMain(browser,binding,()=>owned,deadline,read),null);
   main.evaluate=async()=>true;

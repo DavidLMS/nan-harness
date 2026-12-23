@@ -45,7 +45,7 @@ closed_string_enum! {
 
 // Nullable keys are still required on the wire. Only explicitly optional
 // extensions below may disappear when an older controller emits no evidence.
-fn required_nullable<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+pub(super) fn required_nullable<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de>,

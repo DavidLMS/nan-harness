@@ -86,6 +86,25 @@ class QualificationRetryTests(unittest.TestCase):
             self.assertFalse(runner.retryable_qualification({**result, 'probes': [
                 {**interrupted, 'reason': reason}, pending, pending]}))
 
+    def test_codex_linux_page_set_change_retries_the_clean_session(self):
+        # Hosted Linux Codex shape: a later renderer page breaks the Ready turn's
+        # attachment before any input, so the checker stops with window-changed.
+        interrupted = dict(status='blocked', reason='window-changed', steps=[])
+        pending = dict(status='blocked', reason='not-run', steps=[])
+        passed = dict(status='passed', steps=['launched', 'input-submitted', 'response-verified',
+                                              'tool-verified', 'error-recovered'])
+        result = {**self.result(), 'app': 'chatgpt-desktop', 'platform': 'linux',
+                  'probes': [passed, interrupted, pending]}
+        self.assertTrue(runner.retryable_qualification(result))
+        accepted = {**result, 'outcome': 'passed', 'reason': None, 'probes': [passed] * 3}
+        self.assertEqual(self.execute([result, accepted], [1, 0], app='chatgpt-desktop')[:2], (0, 2))
+        self.assertEqual(self.execute([result] * 3, [1] * 3, app='chatgpt-desktop')[:2], (1, 3))
+        # A response mismatch stays an actionable compatibility outcome.
+        for probes in ([passed, dict(status='failed', reason='response-mismatch', steps=[]), passed],
+                       [passed, interrupted, passed],
+                       [passed, {**interrupted, 'steps': ['launched']}, pending]):
+            self.assertFalse(runner.retryable_qualification({**result, 'probes': probes}))
+
     def test_focus_interruption_retries_only_a_clean_unstarted_tail(self):
         interrupted = dict(status='blocked', reason='focus-changed', steps=[])
         pending = dict(status='blocked', reason='not-run', steps=[])
@@ -1010,6 +1029,28 @@ class CodexDriverFactsTests(unittest.TestCase):
                     path.write_text(json.dumps({**receipt, **change}))
                     with self.assertRaises(ValueError):
                         q.semantic_observations(tmp, 'chatgpt-desktop')
+            receipt = {**value, 'errorCategory': 'ownership-lost', 'attachmentFailure': 'page-count',
+                       'attachmentPageCounts': dict(expected=1, observed=2)}
+            for counts in (dict(expected=1, observed=2), dict(expected=2, observed=1),
+                           dict(expected=2, observed=None)):
+                path.write_text(json.dumps({**receipt, 'attachmentPageCounts': counts}))
+                self.assertEqual(q.semantic_observations(tmp, 'chatgpt-desktop'),
+                                 [{**receipt, 'attachmentPageCounts': counts}])
+            for change in ({'attachmentFailure': 'main-identity'},
+                           {'attachmentPageCounts': None},
+                           {'attachmentPageCounts': dict(expected=1, observed=1)},
+                           {'attachmentPageCounts': dict(expected=3, observed=1)},
+                           {'attachmentPageCounts': dict(expected=1, observed=33)},
+                           {'attachmentPageCounts': dict(expected=1, observed=True)},
+                           {'attachmentPageCounts': dict(expected=1)},
+                           {'attachmentPageCounts': dict(expected=1, observed=2, url='PRIVATE')}):
+                path.write_text(json.dumps({**receipt, **change}))
+                with self.assertRaises(ValueError):
+                    q.semantic_observations(tmp, 'chatgpt-desktop')
+            path.write_text(json.dumps({key: item for key, item in receipt.items()
+                                        if key != 'attachmentFailure'}))
+            with self.assertRaises(ValueError):
+                q.semantic_observations(tmp, 'chatgpt-desktop')
             observed = dict(overflow=False, homeComposerCount=0, pendingTextareaCount=0,
                             proseMirrorEditableCount=0, workspaceControlCount=0, editableCount=1,
                             codexThreadCount=0, classicChatGPTCount=1)

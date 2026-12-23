@@ -429,10 +429,13 @@ function auxiliaryScope() {
 async function bindRecordedMain(browser,binding,owner,deadline,identity=pageIdentity,directCDP=false,spotlight=null,observe=()=>{}) {
   try {
   if(spotlight?.failed())return null;
-  const reject=(reason,detail=reason)=>{observe(detail);spotlight?.fail(reason);return null;};
+  const reject=(reason,detail=reason,pageCounts)=>{observe(detail,pageCounts);spotlight?.fail(reason);return null;};
   if(Date.now()>=deadline||!owner())return reject(Date.now()>=deadline?'deadline':'ownership');
   const pages=browser.contexts().flatMap(context=>context.pages());
-  if(pages.length!==1+(binding.auxiliary?1:0))return reject('identity','page-count');
+  const expectedPages=1+(binding.auxiliary?1:0);
+  // Closed counts distinguish a renderer page-set change from other attachment failures.
+  if(pages.length!==expectedPages)return reject('identity','page-count',
+    {expected:expectedPages,observed:pages.length<=32?pages.length:null});
   const identities=await Promise.all(pages.map(page=>identity(page,deadline)));
   if(Date.now()>=deadline||!owner())return reject(Date.now()>=deadline?'deadline':'ownership');
   const mainMatches=identities.map((value,index)=>sameIdentity(binding.main,value)?index:-1).filter(index=>index>=0);
@@ -561,9 +564,10 @@ async function main() {
       &&require('./codex-spotlight.cjs').route(binding.auxiliary.url))
       spotlight=require('./codex-spotlight.cjs').create({deadline});
     facts.attachmentFailure='main-query';
-    const page=await bindRecordedMain(browser,binding,owner,deadline,pageIdentity,directCDP,spotlight,reason=>{
+    const page=await bindRecordedMain(browser,binding,owner,deadline,pageIdentity,directCDP,spotlight,(reason,pageCounts)=>{
       facts.attachmentFailure=({'page-count':'page-count','main-identity':'main-identity','identity':'identity',
         'ownership':'native-owner','deadline':'deadline','main-focus':'main-focus','initial-scope':'initial-scope'})[reason]??'main-query';
+      if(facts.attachmentFailure==='page-count'&&pageCounts)facts.attachmentPageCounts=pageCounts;
     });
     if(!page)throw Error('main');
     facts=await runTurn(page,async until=>await bindRecordedMain(browser,binding,owner,until,pageIdentity,directCDP,spotlight)===page,request,deadline,(until,guard)=>require('./codex-recovery-barrier.cjs').release(process.argv[3],until,guard),()=>spotlight?.receipt()??null);
