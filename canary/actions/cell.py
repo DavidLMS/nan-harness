@@ -228,8 +228,15 @@ WINDOWS_INSTALL_CATEGORIES = frozenset({
     "installer-argument", "installer-path", "git-native-error",
     "network-dns", "network-timeout", "network-connection", "tls-certificate", "permission",
     "disk-space", "tool-missing", "package-not-found", "installer-refused",
-    "gentle-go-missing", "gentle-go-old", "gentle-go-build",
+    "gentle-go-missing", "gentle-go-old", "gentle-go-build", "file-busy",
 })
+# Closed npm codes from the Windows installer marker; anything else stays native-exit.
+WINDOWS_NPM_CATEGORIES = {
+    "registry-dns": "network-dns", "registry-timeout": "network-timeout",
+    "registry-connection": "network-connection", "registry-unreachable": "network-connection",
+    "tls-certificate": "tls-certificate", "package-not-found": "package-not-found",
+    "permission": "permission", "file-busy": "file-busy", "npm-command-missing": "tool-missing",
+}
 HERMES_INSTALL_STAGES = frozenset({
     "uv", "git", "node", "system-packages", "repository", "python", "venv", "dependencies",
     "node-deps", "path", "config-templates", "platform-sdks", "bootstrap-marker", "setup", "gateway",
@@ -243,10 +250,13 @@ WINDOWS_INSTALL_DETAILS = frozenset({
     "empty-download", "metadata-request-failed", "invalid-archive",
     "official-asset-missing", "official-metadata-probe-failed", "invalid-frozen-ref",
     "marker-missing", "marker-invalid", "marker-passed", "download-failed", "native-exit",
+    "expected-asset-missing", "release-empty", "github-metadata-failed",
 })
 INSTALL_FAILURE_CODES.update("windows-installer-" + code for code in WINDOWS_INSTALL_DETAILS)
 WINDOWS_DOWNLOAD_HTTP_STATUSES = frozenset({400, 401, 403, 404, 408, 410, 429, 500, 502, 503, 504})
 INSTALL_FAILURE_CODES.update(f"windows-installer-download-http-{status}" for status in WINDOWS_DOWNLOAD_HTTP_STATUSES)
+INSTALL_FAILURE_CODES.update(f"windows-installer-github-metadata-http-{status}"
+                             for status in WINDOWS_DOWNLOAD_HTTP_STATUSES)
 PRIVATE_DIAGNOSTIC_LIMIT = 64 * 1024
 NPM_ERROR_LINE = re.compile(r"^\s*npm\s+(?:err!|error)\s?(.*)$", re.IGNORECASE)
 # Reviewed against npm metadata for pinned openclaw@2026.9.2: its 65 direct
@@ -1069,6 +1079,14 @@ def windows_install_failure(marker, fallback):
                 if type(status) is int and status in WINDOWS_DOWNLOAD_HTTP_STATUSES:
                     return f"windows-installer-download-http-{status}"
                 return "windows-installer-download-failed"
+            if diagnostic.get("subphase") == "metadata" and diagnostic.get("executable") == "github-api":
+                status = diagnostic.get("httpStatus")
+                if type(status) is int and status in WINDOWS_DOWNLOAD_HTTP_STATUSES:
+                    return f"windows-installer-github-metadata-http-{status}"
+                return "windows-installer-github-metadata-failed"
+            npm = diagnostic.get("npmCode")
+            if isinstance(npm, str) and npm in WINDOWS_NPM_CATEGORIES:
+                return "windows-installer-" + WINDOWS_NPM_CATEGORIES[npm]
             if diagnostic.get("processReason") == "exit-nonzero":
                 return "windows-installer-native-exit"
         reason = value.get("reason")
