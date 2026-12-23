@@ -7,6 +7,7 @@ import json
 import struct
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -37,6 +38,10 @@ HERMES_RUNTIME = {'HERMES_DESKTOP_HERMES_ROOT', 'HERMES_DESKTOP_HERMES'}
 HERMES_RETRY_SUBTREE_SOURCE = '0.17.6:f97608f178d1ffeca59860195ab7da295f7c8e5f'
 CLAUDE_WINDOWS_BOOTSTRAP_SHA256 = '97910a0668710a80315da1ab12d215c4b8d58d9f159886493e37848feb92351e'
 CLAUDE_BOOTSTRAP_SHA256 = '83126565df48e98691a3845f27bb7ee78d0632aa14b5881adad8c7ac4f0a3adf'
+# Qualification only drives the checker's scripted local provider. NaN calls are
+# disabled in this mode, so a replayed prompt can never reach a real provider.
+CHECKER_MODE = 'deterministic'
+RUN_ID = re.compile(r'[0-9a-f]{32}\Z')
 
 
 class PreparedAppUnavailable(ValueError):
@@ -564,7 +569,7 @@ def run(args):
     if environment.get('RUNNER_OS') != expected_os[0] or sys.platform != expected_os[1]:
         raise ValueError('host platform differs')
     command = [str(args.checker), 'run', '--app', args.app, '--model', 'qwen3.6',
-               '--yes', '--non-interactive', '--ephemeral', '--mode', 'deterministic',
+               '--yes', '--non-interactive', '--ephemeral', '--mode', CHECKER_MODE,
                '--session', 'github-hosted', '--verification', 'semantic-only',
                '--prepared', str(args.prepared), '--output', str(report)]
     try:
@@ -666,7 +671,7 @@ def publish_runner_failure(args, category, preparation_reason=None, *, phase=Non
         return
 
 
-# Only native interaction failures may get another complete ephemeral session.
+# Only these native interaction failures prove that no prompt was submitted.
 RETRYABLE_REASONS = {'timeout', 'focus-changed', 'window-changed', 'window-occluded',
                      'application-exited', 'selector-not-matched', 'action-unsupported'}
 
@@ -703,6 +708,7 @@ def phase_call(phase, operation):
 
 
 def retryable_qualification(result):
+    """Strict policy: a cleaned session may retry only when nothing was submitted."""
     probes = result.get('probes', [])
     failed = [probe for probe in probes if probe.get('status') != 'passed']
     observations = result.get('semanticObservations', [])
@@ -740,6 +746,47 @@ def retryable_qualification(result):
                     if item.get('mechanism') == 'windows-foreground-session'))
 
 
+def deterministic_retry_basis(result):
+    """Return why a blocked attempt may get another complete cleaned session.
+
+    `no-submission` proves no prompt reached the provider and is the only basis
+    that would stay safe against a live provider. `deterministic-replay` covers
+    every other blocked attempt, and exists only because this runner never
+    enables NaN calls: the replayed prompt reaches the scripted local provider.
+    Cleanup is checked separately; this basis never grants a retry on its own.
+    """
+    if retryable_qualification(result):
+        return 'no-submission'
+    probes = result.get('probes', [])
+    observations = result.get('semanticObservations', [])
+    if (CHECKER_MODE != 'deterministic' or result.get('evidenceMode') != 'deterministic'
+            or result.get('reason') != 'incomplete-acceptance' or len(probes) != 3
+            or all(probe.get('status') == 'passed' for probe in probes)
+            # A cancellation is an operator decision, not an interaction flake.
+            or any(probe.get('reason') == 'cancelled' for probe in probes)
+            # Neither the clipboard nor the foreground lock has a recovery path.
+            or any(item.get('clipboardCleanup', 'passed') != 'passed' for item in observations)
+            or any(item.get('restored') is not True for item in observations
+                   if item.get('mechanism') == 'windows-foreground-session')):
+        return None
+    return 'deterministic-replay'
+
+
+def cleanup_proven(result):
+    return result.get('appCleanup') == 'passed' and result.get('globalCleanup') == 'passed'
+
+
+def recover_attempt(args):
+    """Run the checker's own recovery for the last run; True only when it succeeds."""
+    run_id = bounded_json(args.directory / 'report.json', 65536).get('runId')
+    if type(run_id) is not str or not RUN_ID.fullmatch(run_id):
+        return False
+    # The same allowlisted session selects the same checker state directory.
+    environment = {key: value for key, value in os.environ.items() if key in SESSION_ENV}
+    return private_command([str(args.checker), 'cleanup', run_id], args.directory, timeout=300,
+                           allow_failure=True, environment=environment) == 0
+
+
 def run_attempts(args):
     if args.attempts == 1:
         return phase_call('run', lambda: run(args))
@@ -770,12 +817,32 @@ def run_attempt_sequence(args):
             prepared=args.prepared, checker=args.checker, launcher=launcher,
             real_nanh=args.real_nanh, report=args.directory / 'report.json',
             facts=args.directory / 'qualification-facts'))
-        phase_call('write-attempt', lambda: write_json(history / f'attempt-{attempt}.json', result))
+        record = history / f'attempt-{attempt}.json'
+        phase_call('write-attempt', lambda: write_json(record, result))
         print(f'Desktop qualification attempt {attempt}/{args.attempts}: {result["outcome"]}', flush=True)
         if status == 0 and result['outcome'] == 'passed':
             return 0
-        if attempt == args.attempts or not retryable_qualification(result):
+        # The attempt record keeps its own reasons; the retry decision is added
+        # beside them so earlier failures stay visible as flake evidence.
+        basis = deterministic_retry_basis(result) if result['outcome'] != 'passed' else None
+        recovery = None
+        if basis is None:
+            decision = 'ineligible'
+        elif attempt == args.attempts:
+            decision = 'attempt-limit'
+        elif cleanup_proven(result):
+            decision, recovery = 'retried', 'not-needed'
+        else:
+            # Never retry on top of unproven state: only the checker's own
+            # recovery can establish it, and its failure stops as before.
+            recovered = phase_call('attempt-recovery', lambda: recover_attempt(args))
+            decision, recovery = ('retried', 'recovered') if recovered else ('recovery-failed', 'failed')
+        retry = dict(decision=decision, basis=basis, recovery=recovery)
+        phase_call('write-attempt', lambda: write_json(record, {**result, 'retry': retry}))
+        if decision != 'retried':
             return 1
+        print(f'Desktop qualification attempt {attempt}/{args.attempts}: retrying '
+              f'({basis}; cleanup {recovery})', flush=True)
         # Retain private evidence locally. Only the closed reductions are uploaded.
         archive = args.directory / f'private-attempt-{attempt}'
         phase_call('archive-directory', lambda: ensure_private_directory(archive))

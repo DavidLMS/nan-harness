@@ -46,11 +46,26 @@ def render(result):
              'Cleanup: application **' + closed(result.get('appCleanup'), STATUSES)
              + '**; global **' + closed(result.get('globalCleanup'), STATUSES) + '**.']
     try:
-        retry = ('not needed' if outcome == 'passed' else
-                 'eligible' if _runner.retryable_qualification(result) else 'ineligible')
+        basis = None if outcome == 'passed' else _runner.deterministic_retry_basis(result)
+        retry = ('not needed' if outcome == 'passed' else 'ineligible' if basis is None
+                 else f'eligible ({basis})' if _runner.cleanup_proven(result)
+                 else f'eligible after recovery ({basis})')
     except (KeyError, TypeError, ValueError, AttributeError):
         retry = 'unavailable'
-    lines += [f'Retry policy: **{retry}** (eligibility only; the attempt limit still applies).', '',
+    lines += [f'Retry policy: **{retry}** (eligibility only; the attempt limit still applies).']
+    prior = records(result.get('priorAttempts') or [], 2)
+    if prior:
+        # Earlier attempts stay visible: a pass after retries is still a flake signal.
+        lines += ['', f'Earlier attempts retried: **{len(prior)}** (the outcome above is the final attempt).']
+        for item in prior:
+            reasons = ', '.join(
+                closed(probe.get('reason'), REASONS, 'none' if probe.get('status') == 'passed' else 'unavailable')
+                for probe in records(item.get('probes'), 3) if type(probe) is dict)
+            lines.append(f"- Attempt {item.get('attempt') if type(item.get('attempt')) is int else '?'}: "
+                         f"**{closed(item.get('outcome'), {'blocked'})}**; probe reasons {reasons or 'unavailable'}; "
+                         f"retry basis **{closed(item.get('retryBasis'), {'no-submission', 'deterministic-replay'})}**; "
+                         f"cleanup **{closed(item.get('cleanupRecovery'), {'not-needed', 'recovered'})}**.")
+    lines += ['',
               '| Probe (1-based) | Status | Failure category | Native launch stage |',
               '| --- | --- | --- | --- |']
     for index, probe in enumerate(probes):

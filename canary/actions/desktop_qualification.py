@@ -30,7 +30,7 @@ BACKENDS[('chatgpt-desktop', 'linux', 'x86_64')] = 'renderer-dom'
 BACKENDS[('chatgpt-desktop', 'macos', 'aarch64')] = 'renderer-dom'
 RUNNER_FAILURES = set('windows-ownership-helper-missing windows-ownership-helper-invalid prepared-identity-mismatch prepared-app-unavailable prepared-executable-missing prepared-executable-changed host-platform-mismatch backend-unavailable frozen-app-unavailable report-absent claude-windows-executable-invalid claude-windows-bootstrap-invalid claude-windows-bootstrap-mismatch claude-windows-release-mismatch claude-windows-policy-invalid codex-project-release-mismatch claude-persist-policy-invalid claude-persist-source-mismatch invalid-preflight execution-failed'.split())
 FOREGROUND_FAILURE_STAGES = frozenset({'read', 'prepare', 'verify', 'restore'})
-RUNNER_PHASES = frozenset('main preparation-directory foreground-setup checker-execution report-validation history-directory run reduce-report write-attempt archive-directory archive-report archive-facts retry-delay'.split())
+RUNNER_PHASES = frozenset('main preparation-directory foreground-setup checker-execution report-validation history-directory run reduce-report write-attempt attempt-recovery archive-directory archive-report archive-facts retry-delay'.split())
 RUNNER_ERROR_TYPES = frozenset('os-error runtime-error subprocess-error value-error unknown'.split())
 PREPARATION_FAILURES = set('receipt-shape unclassified installation-unavailable installation-unreadable installation-ambiguous installation-failed unsupported-version version-unknown'.split())
 STEPS = {'launched', 'input-submitted', 'response-verified', 'tool-verified', 'error-recovered'}
@@ -1200,7 +1200,7 @@ def envelope(app, platform, architecture, source_sha):
                 reportSha256=None, applicationSha256=None, upstreamRevision=None,
                 upstreamArtifactSha256=None, appVersion=None, runtimeVersion=None,
                 appCleanup=None, globalCleanup=None, probes=[], semanticObservations=[], nativeDiagnostics=[],
-                nativeDiagnosticInvalidEvents=None)
+                nativeDiagnosticInvalidEvents=None, priorAttempts=[])
 
 
 def bounded_json(path, limit=1024 * 1024):
@@ -4009,9 +4009,51 @@ def semantic_observations(directory, app, platform=None):
     return observations
 
 
+PROBE_STATUSES = frozenset({'passed', 'failed', 'blocked', 'skipped'})
+CLEANUP_STATUSES = frozenset({'passed', 'failed', 'skipped'})
+RETRY_BASES = frozenset({'no-submission', 'deterministic-replay'})
+RETRY_RECOVERIES = frozenset({'not-needed', 'recovered'})
+
+
+def prior_attempts(directory, app, platform, source_sha):
+    """Closed outcomes of retried attempts, kept beside the final outcome as flake evidence.
+
+    Only attempts the runner actually retried are included; the final attempt is
+    the reduced report itself. Reasons are copied, never relabeled.
+    """
+    if directory is None or not Path(directory).is_dir():
+        return []
+    records = []
+    for attempt in (1, 2):
+        path = Path(directory) / f'attempt-{attempt}.json'
+        if not path.exists():
+            break
+        record = bounded_json(path)
+        retry = record.get('retry') if type(record) is dict else None
+        if type(retry) is not dict or retry.get('decision') != 'retried':
+            break
+        probes = record.get('probes')
+        if (record.get('app') != app or record.get('platform') != platform
+                or record.get('sourceSha') != source_sha or record.get('outcome') != 'blocked'
+                or record.get('reason') != 'incomplete-acceptance'
+                or retry.get('basis') not in RETRY_BASES or retry.get('recovery') not in RETRY_RECOVERIES
+                or any(record.get(key) not in CLEANUP_STATUSES for key in ('appCleanup', 'globalCleanup'))
+                or type(probes) is not list or len(probes) != 3
+                or any(type(probe) is not dict or probe.get('status') not in PROBE_STATUSES
+                       or (probe.get('reason') is not None and probe.get('reason') not in REASONS)
+                       for probe in probes)):
+            raise ValueError('attempt history differs')
+        records.append(dict(attempt=attempt, outcome=record['outcome'], reason=record['reason'],
+                            appCleanup=record['appCleanup'], globalCleanup=record['globalCleanup'],
+                            probes=[dict(status=probe['status'], reason=probe.get('reason')) for probe in probes],
+                            retryBasis=retry['basis'], cleanupRecovery=retry['recovery']))
+    return records
+
+
 def reduce_report(*, app, platform, architecture, source_sha, model, frozen, prepared,
-                  checker, launcher, real_nanh, report, facts=None):
+                  checker, launcher, real_nanh, report, facts=None, attempts=None):
     result = envelope(app, platform, architecture, source_sha)
+    result['priorAttempts'] = prior_attempts(attempts, app, platform, source_sha)
     result['semanticObservations'] = semantic_observations(facts, app, platform)
     if facts is not None and (Path(facts) / 'native-diagnostics.json').exists():
         bundle = validate_bundle(Path(facts) / 'native-diagnostics.json', source_sha, platform)
@@ -4112,6 +4154,11 @@ def aggregate(directory, source_sha, excluded=()):
         invalid = item['nativeDiagnosticInvalidEvents']
         if invalid is not None and (type(invalid) is not int or not 0 <= invalid <= 4 * 1024 * 1024 + 1):
             raise ValueError('invalid native diagnostic rejection count')
+        prior = item['priorAttempts']
+        if (type(prior) is not list or len(prior) > 2
+                or [entry.get('attempt') if type(entry) is dict else None for entry in prior]
+                != list(range(1, len(prior) + 1))):
+            raise ValueError('attempt history differs')
     result = dict(schemaVersion=1, sourceSha=source_sha, qualification='deterministic-full'
                 if all(item['qualification'] == 'deterministic-full' and item['outcome'] == 'passed'
                        for item in records) else 'incomplete', cells=records)
@@ -4150,6 +4197,7 @@ REDUCTION_ERRORS = {
     'observed application version differs from frozen version': 'application-version',
     'invalid Windows foreground session receipt': 'foreground-receipt',
     'pending evidence differs': 'pending-identity',
+    'attempt history differs': 'attempt-history',
     'evidence exceeds its bound': 'evidence-budget',
 }
 REDUCTION_CATEGORIES = set(REDUCTION_ERRORS.values()) | {'invalid-evidence', 'io-failure', 'runtime-failure'}
@@ -4203,7 +4251,7 @@ def main():
     parser.add_argument('command', choices=('matrix', 'pending', 'diagnose-pending', 'reduce', 'aggregate'))
     parser.add_argument('--exclude-app', action='append', choices=APPS, default=[])
     for name in ('app', 'platform', 'architecture', 'source-sha', 'output', 'model', 'frozen', 'prepared',
-                 'checker', 'launcher', 'real-nanh', 'report', 'directory', 'facts'):
+                 'checker', 'launcher', 'real-nanh', 'report', 'directory', 'facts', 'attempts'):
         parser.add_argument('--' + name)
     args = parser.parse_args()
     try:
@@ -4220,7 +4268,8 @@ def main():
                                   args.output, args.facts) if args.command == 'diagnose-pending' else
                   aggregate(args.directory, args.source_sha, args.exclude_app) if args.command == 'aggregate' else
                   envelope(args.app, args.platform, args.architecture, args.source_sha)
-                  if args.command == 'pending' else reduce_report(**{key: getattr(args, key) for key in required if key != 'output'}, facts=args.facts))
+                  if args.command == 'pending' else reduce_report(**{key: getattr(args, key) for key in required if key != 'output'},
+                                             facts=args.facts, attempts=args.attempts))
         destination = Path(args.output)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(json.dumps(result, sort_keys=True) + '\n')
