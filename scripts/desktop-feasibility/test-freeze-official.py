@@ -119,5 +119,50 @@ class OfficialIdentity(unittest.TestCase):
             module.freeze_hermes(fetch)
 
 
+    def test_metadata_retries_slow_and_failed_responses_with_backoff(self):
+        calls, sleeps = [], []
+        outcomes = [subprocess.TimeoutExpired(['gh'], 20), OSError('reset'),
+                    subprocess.CompletedProcess(['gh'], 1, b''),
+                    subprocess.CompletedProcess(['gh'], 0, b'{"ok": true}')]
+        def run(argv, **options):
+            calls.append(options['timeout'])
+            outcome = outcomes[len(calls) - 1]
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+        self.assertEqual(module.metadata('repos/x/y', run=run, sleep=sleeps.append), {'ok': True})
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(sleeps, [2, 4, 8])
+
+    def test_metadata_exhausted_retries_keep_failure_categories(self):
+        def timeout(argv, **options):
+            raise subprocess.TimeoutExpired(argv, options['timeout'])
+        sleeps = []
+        with self.assertRaises(subprocess.TimeoutExpired):
+            module.metadata('repos/x/y', run=timeout, sleep=sleeps.append)
+        self.assertEqual(len(sleeps), module.METADATA_ATTEMPTS - 1)
+        failed = lambda argv, **options: subprocess.CompletedProcess(argv, 1, b'')
+        with self.assertRaisesRegex(ValueError, 'official-metadata-fetch-failed'):
+            module.metadata('repos/x/y', run=failed, sleep=lambda _: None)
+
+    def test_metadata_does_not_retry_missing_cli_or_invalid_documents(self):
+        calls = []
+        def missing(argv, **options):
+            calls.append(argv)
+            raise FileNotFoundError('gh')
+        with self.assertRaises(FileNotFoundError):
+            module.metadata('repos/x/y', run=missing, sleep=lambda _: None)
+        self.assertEqual(len(calls), 1)
+        for body, category in [(b'[]', 'official-metadata-shape-invalid'),
+                               (b' ' * (4 * 1024 * 1024 + 1), 'official-metadata-fetch-failed')]:
+            calls.clear()
+            def run(argv, body=body, **options):
+                calls.append(argv)
+                return subprocess.CompletedProcess(argv, 0, body)
+            with self.assertRaisesRegex(ValueError, category):
+                module.metadata('repos/x/y', run=run, sleep=lambda _: None)
+            self.assertEqual(len(calls), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

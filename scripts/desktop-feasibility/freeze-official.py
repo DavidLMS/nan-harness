@@ -18,16 +18,37 @@ SHA = re.compile(r'[0-9a-f]{40}\Z')
 DIGEST = re.compile(r'sha256:[0-9a-f]{64}\Z')
 
 
-def metadata(endpoint):
-    for attempt in range(3):
-        completed = subprocess.run(['gh', 'api', '--hostname', 'github.com', endpoint],
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                   timeout=20, check=False)
-        if completed.returncode == 0:
-            break
-        if attempt < 2:
-            time.sleep(2)
-    if completed.returncode or len(completed.stdout) > 4 * 1024 * 1024:
+# Worst case per document stays near 95 s so callers' 180 s budgets hold for
+# a single degraded response.
+METADATA_ATTEMPTS = 4
+METADATA_TIMEOUT_SECONDS = 20
+METADATA_LIMIT = 4 * 1024 * 1024
+
+
+def metadata(endpoint, run=subprocess.run, sleep=time.sleep):
+    """Fetch one GitHub API document, retrying only transport-level failures.
+
+    A nonzero `gh api` exit, a slow response or a transient process error is
+    retried with growing backoff; the response shape is never retried.
+    """
+    for attempt in range(METADATA_ATTEMPTS):
+        last = attempt == METADATA_ATTEMPTS - 1
+        try:
+            completed = run(['gh', 'api', '--hostname', 'github.com', endpoint],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            timeout=METADATA_TIMEOUT_SECONDS, check=False)
+        except FileNotFoundError:
+            raise
+        except (subprocess.TimeoutExpired, OSError):
+            if last:
+                raise
+        else:
+            if completed.returncode == 0:
+                break
+            if last:
+                raise ValueError('official-metadata-fetch-failed')
+        sleep(2 ** (attempt + 1))
+    if len(completed.stdout) > METADATA_LIMIT:
         raise ValueError('official-metadata-fetch-failed')
     value = json.loads(completed.stdout)
     if not isinstance(value, dict):
