@@ -158,7 +158,7 @@ async function trial(overrides, connectionOverrides = {}, scenario = null, quali
   };
   const send = {
     async count() { return scenario === 'send-duplicate' ? 2 : 1; },
-    async isEnabled() { return scenario !== 'send-disabled'; },
+    async isEnabled() { return scenario !== 'send-disabled' && !(scenario === 'focus-stolen-disabled' && focusChecks > 0); },
     async evaluate(callback, pointerRetry) {
       if (callback.toString().includes('button === sampled')) return scenario !== 'retry-remounted' && !(scenario?.startsWith('onboarding-remount') && retryHandles===2 && latestHandleSamples>=2);
       if (callback.toString().includes('document.elementFromPoint')) return callback(hitButton);
@@ -167,7 +167,11 @@ async function trial(overrides, connectionOverrides = {}, scenario = null, quali
         assert.equal(pointerRetry, true);
         return callback({ tabIndex: -1, disabled: false, getAttribute: () => null, closest: () => null }, pointerRetry);
       }
-      if (callback.toString().includes('document.activeElement')) { focusChecks++; return callback(focusButton); }
+      if (callback.toString().includes('document.activeElement')) {
+        focusChecks++;
+        if (scenario === 'focus-stolen-edited') value = 'edited synthetic input';
+        return callback(focusButton);
+      }
       return scenario === 'blocked-modal' ? 'modal' : scenario === 'blocked-menu' ? 'menu'
         : scenario === 'inert' ? 'inert' : null;
     },
@@ -413,7 +417,7 @@ async function trial(overrides, connectionOverrides = {}, scenario = null, quali
         overflowX: element === clippedParent ? 'hidden' : 'visible', overflowY: 'visible', contain: '',
         getPropertyValue: property => property === '--sticky-prompt-clip' && element === sourceClipParent ? scenario === 'retry-frame-settle' && frames >= 2 ? '0px' : '25px'
           : property === '-webkit-app-region' && scenario === 'retry-native-drag' ? 'drag' : '' }),
-      document: fixtureDocument = { hasFocus() { return true; }, get activeElement() { if (scenario === 'retry-focus-reclaimed') return reclaimedComposer; return focused && scenario !== 'focus-failed' && !(scenario === 'retry-focus-lost' && focusChecks > 1) ? focusButton : null; }, querySelectorAll: selector => {
+      document: fixtureDocument = { hasFocus() { return true; }, get activeElement() { if (scenario === 'retry-focus-reclaimed') return reclaimedComposer; return focused && !['focus-failed', 'focus-stolen-edited', 'focus-stolen-disabled'].includes(scenario) && !(scenario === 'focus-stolen-once' && focusChecks === 1) && !(scenario === 'retry-focus-lost' && focusChecks > 1) ? focusButton : null; }, querySelectorAll: selector => {
         if (selector === '[data-state]') return commandVisible ? [commandBackdrop] : [];
         if (selector === '[role="dialog"][data-state="open"]') return commandVisible ? [commandContent] : [];
         if (!submits) return selector.includes('composer-root') ? [{ value: '', getBoundingClientRect: rect }] : [];
@@ -436,18 +440,18 @@ async function trial(overrides, connectionOverrides = {}, scenario = null, quali
   const facts = JSON.parse(output.get('/output'));
   if (qualify) {
     assert(!output.get('/output').includes(request.expectedMarker));
-    return { facts, submits, fills, clicks, keys, centers, frames, focuses, escapes, skips, settles, retryHandles, subtreeStates, auxiliary: output.get('/output.front.json'), backend: output.get('/output.backend.json') };
+    return { facts, submits, fills, clicks, keys, centers, frames, focuses, focusChecks, escapes, skips, settles, retryHandles, subtreeStates, auxiliary: output.get('/output.front.json'), backend: output.get('/output.backend.json') };
   }
-  assert.equal(facts.inputSubmitted, ['happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard'].includes(scenario));
-  assert.equal(facts.responseVerified, ['happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard'].includes(scenario));
+  assert.equal(facts.inputSubmitted, ['happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard', 'focus-stolen-once'].includes(scenario));
+  assert.equal(facts.responseVerified, ['happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard', 'focus-stolen-once'].includes(scenario));
   assert.equal(facts.attached, Boolean(scenario));
-  assert.equal(submits, ['happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard'].includes(scenario) ? 1 : 0);
+  assert.equal(submits, ['happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard', 'focus-stolen-once'].includes(scenario) ? 1 : 0);
   if (scenario === 'stale' || scenario === 'duplicate') assert.equal(fills, 0);
-  if (['mismatch', 'happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard', 'click-timeout', 'blocked-modal', 'blocked-menu', 'inert', 'focus-failed', 'send-disabled', 'send-duplicate'].includes(scenario)) assert.equal(fills, 1);
+  if (['mismatch', 'happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard', 'focus-stolen-once', 'click-timeout', 'blocked-modal', 'blocked-menu', 'inert', 'focus-failed', 'focus-stolen-edited', 'focus-stolen-disabled', 'send-disabled', 'send-duplicate'].includes(scenario)) assert.equal(fills, 1);
   if (scenario) {
     assert.equal(facts.endpointOwned, true);
     assert.equal(facts.targetVerified, true);
-    assert.equal(facts.inputReadback, ['happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard', 'click-timeout', 'blocked-modal', 'blocked-menu', 'inert', 'focus-failed', 'send-disabled', 'send-duplicate'].includes(scenario));
+    assert.equal(facts.inputReadback, ['happy', 'delayed', 'missing-editor', 'transient-context', 'keyboard', 'focus-stolen-once', 'click-timeout', 'blocked-modal', 'blocked-menu', 'inert', 'focus-failed', 'focus-stolen-disabled', 'send-disabled', 'send-duplicate'].includes(scenario));
   }
   assert(!output.get('/output').includes(request.expectedMarker));
   assert(!output.get('/output').includes('PRIVATE_SYNTHETIC_VALUE'));
@@ -489,6 +493,11 @@ async function trial(overrides, connectionOverrides = {}, scenario = null, quali
   assert.equal((await trial({ timeoutMs: 500 }, {}, 'keyboard')).responseVerified, true);
   assert.equal((await trial({ timeoutMs: 500 }, {}, 'blocked-modal')).sendBlocker, 'modal');
   assert.equal((await trial({ timeoutMs: 500 }, {}, 'focus-failed')).sendBlocker, 'focus');
+  // Focus taken once after typing is re-acquired before the only Enter.
+  assert.equal((await trial({ timeoutMs: 500 }, {}, 'focus-stolen-once')).responseVerified, true);
+  // Every re-acquisition first re-proves the unsent prompt and enabled Send.
+  assert.equal((await trial({ timeoutMs: 500 }, {}, 'focus-stolen-edited')).errorCategory, 'input-mismatch');
+  assert.equal((await trial({ timeoutMs: 500 }, {}, 'focus-stolen-disabled')).errorCategory, 'send-unavailable');
   assert.equal((await trial({ timeoutMs: 500 }, {}, 'blocked-menu')).sendBlocker, 'menu');
   assert.equal((await trial({ timeoutMs: 500 }, {}, 'inert')).sendBlocker, 'inert');
   assert.equal(happy.sendMechanism, 'semantic-keyboard');
@@ -528,6 +537,26 @@ async function trial(overrides, connectionOverrides = {}, scenario = null, quali
   const tool = await trial({ timeoutMs: 500, action: 'submit', purpose: 'response', prompt: 'Read read-target.txt using your file tool.' }, {}, 'happy', true);
   assert.equal(tool.facts.responseVerified, true);
   assert.equal(tool.submits, 1);
+  assert.equal(tool.facts.sendFocusAttempts, 1);
+  const submitRequest = { timeoutMs: 500, action: 'submit', purpose: 'response', prompt: 'Check this connection' };
+  const refocused = await trial(submitRequest, {}, 'focus-stolen-once', true);
+  assert.equal(refocused.facts.responseVerified, true);
+  assert.equal(refocused.facts.sendFocusAttempts, 2);
+  assert.equal(refocused.facts.sendBlocker, null);
+  assert.deepEqual([refocused.focuses, refocused.keys, refocused.submits], [2, 1, 1]);
+  // Persistent focus loss stays a bounded pre-dispatch interception.
+  const unfocused = await trial(submitRequest, {}, 'focus-failed', true);
+  assert.equal(unfocused.facts.errorCategory, 'submit-action-intercepted');
+  assert.equal(unfocused.facts.sendBlocker, 'focus');
+  assert.equal(unfocused.facts.sendFocusAttempts, 3);
+  assert.equal(unfocused.facts.inputSubmitted, false);
+  assert.deepEqual([unfocused.focuses, unfocused.keys, unfocused.submits], [3, 0, 0]);
+  assert.deepEqual(unfocused.facts,
+    JSON.parse(fs.readFileSync(`${__dirname}/../../canary/tests/fixtures/hermes-submit-focus-intercepted.json`, 'utf8')),
+    'actual focus-interception emitter matches the shared Rust/Python fixture');
+  const edited = await trial(submitRequest, {}, 'focus-stolen-edited', true);
+  assert.equal(edited.facts.errorCategory, 'input-mismatch');
+  assert.deepEqual([edited.focuses, edited.keys], [1, 0]);
   const retryRequest = { timeoutMs: 500, action: 'retry', purpose: 'response', prompt: phase.prompt };
   const retry = await trial(retryRequest, {}, 'happy', true);
   assert.equal(retry.facts.responseVerified, true);

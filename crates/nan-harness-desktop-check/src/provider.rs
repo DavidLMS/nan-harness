@@ -91,6 +91,11 @@ impl ProviderBoundary {
                 .last_chat_status
                 .is_none_or(|status| (100..=599).contains(&status))
     }
+
+    /// No chat request has entered or reached the provider in this session.
+    pub(crate) fn chat_untouched(&self) -> bool {
+        self.chat_entered == 0 && self.chat_arrivals == 0 && self.last_chat_status.is_none()
+    }
 }
 
 struct GateState {

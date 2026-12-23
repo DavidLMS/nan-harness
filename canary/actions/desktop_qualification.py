@@ -3943,6 +3943,12 @@ def semantic_observations(directory, app, platform=None):
             enum(record, value, 'errorCategory', DOM_ERRORS)
             enum(record, value, 'sendBlocker', {'modal', 'menu', 'tooltip', 'composer-drag-region', 'other',
                                               'unmeasured', 'focus', 'disabled', 'inert'})
+            if 'sendFocusAttempts' in value:
+                # Bounded keyboard Send focus acquisitions; the count carries no DOM content.
+                attempts = value['sendFocusAttempts']
+                if type(attempts) is not int or not 1 <= attempts <= 3 or value.get('sendMechanism') != 'semantic-keyboard':
+                    raise ValueError('invalid Hermes Send focus attempts')
+                record['sendFocusAttempts'] = attempts
             if 'observedRuntimeVersion' in value:
                 version = value['observedRuntimeVersion']
                 if version is not None and (type(version) is not str or not re.fullmatch(r'[0-9]+(?:\.[0-9]+){1,3}', version) or len(version) > 64):

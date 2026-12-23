@@ -636,6 +636,53 @@ struct Facts {
     observed_runtime_version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     first_run_preparation: Option<FirstRunPreparation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    send_focus_attempts: Option<u8>,
+}
+
+/// The driver's bounded keyboard Send focus acquisitions per turn.
+const SEND_FOCUS_ATTEMPTS: u8 = 3;
+
+impl Facts {
+    /// The keyboard Send never held focus after every bounded acquisition, so
+    /// the driver refused before pressing Enter. Nothing reached the provider
+    /// and no turn appeared; a cleaned session may retry this interaction.
+    fn focus_refused_before_dispatch(&self, action: DomAction) -> bool {
+        matches!(action, DomAction::Submit)
+            && matches!(
+                self.submission.send_mechanism,
+                SendMechanism::SemanticKeyboard
+            )
+            && matches!(
+                self.error_category,
+                Some(DriverError::SubmitActionIntercepted)
+            )
+            && matches!(self.submission.send_blocker, Some(SendBlocker::Focus))
+            && self.send_focus_attempts == Some(SEND_FOCUS_ATTEMPTS)
+            && self.endpoint.endpoint_owned
+            && self.endpoint.target_verified
+            && self.endpoint.attached
+            && self.input.unique_composer
+            && self.input.input_readback
+            && self.submission.unique_send_control
+            && self.submission.can_send
+            && self.qualification.error_observed == Some(false)
+            && self.qualification.retry_control == Some(false)
+            && self.turns.assistant_turn_count == 0
+            && self
+                .provider_boundary
+                .as_ref()
+                .is_some_and(ProviderBoundary::chat_untouched)
+            && ![
+                self.input.input_submitted,
+                self.submission.input_cleared,
+                self.turns.user_turn_observed,
+                self.response.response_verified,
+                self.response.provider_response_verified,
+            ]
+            .into_iter()
+            .any(|evidence| evidence)
+    }
 }
 
 const DOM_FACT_KEYS: &[&str] = &[
@@ -701,6 +748,7 @@ const DOM_OPTIONAL_SCOPE_KEYS: &[&str] = &[
     "retryScopeObservation",
     "retrySubtreeSettlement",
     "firstRunPreparation",
+    "sendFocusAttempts",
 ];
 
 // Check the closed wire envelope before Serde can normalize optional enums.
@@ -728,6 +776,7 @@ fn valid_fact_keys(
             "retryScopeObservation",
             "retrySubtreeSettlement",
             "providerBoundary",
+            "sendFocusAttempts",
         ]
         .iter()
         .any(|key| object.get(*key).is_some_and(serde_json::Value::is_null))
@@ -786,6 +835,13 @@ fn read_facts(path: &Path, qualification: bool) -> Result<Facts, Reason> {
             facts.first_run_preparation,
             Some(FirstRunPreparation::Blocked | FirstRunPreparation::Uncertain)
         ) && facts.input.input_submitted
+        || facts.send_focus_attempts.is_some_and(|attempts| {
+            !(1..=SEND_FOCUS_ATTEMPTS).contains(&attempts)
+                || !matches!(
+                    facts.submission.send_mechanism,
+                    SendMechanism::SemanticKeyboard
+                )
+        })
         || facts.mechanism
             != if qualification {
                 "hermes-renderer-qualification"
@@ -1187,6 +1243,9 @@ fn submission_result(facts: &Facts, action: DomAction, purpose: DomPurpose) -> R
             .is_some_and(RetryScopeObservation::replaced_group);
     if replaced {
         return Err(Reason::SelectorNotMatched);
+    }
+    if facts.focus_refused_before_dispatch(action) {
+        return Err(Reason::FocusChanged);
     }
     if !facts.input.input_submitted
         || facts.error_category.is_some()
@@ -1850,6 +1909,107 @@ mod tests {
             .unwrap()
             .remove("firstRunPreparation");
         assert!(read(&legacy, true).is_ok());
+    }
+
+    fn focus_interception() -> serde_json::Value {
+        let mut value: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../canary/tests/fixtures/hermes-submit-focus-intercepted.json"
+        ))
+        .unwrap();
+        // Shape of the hosted Windows probe whose first Send never held focus.
+        value["providerBoundary"] = json!({"requestsSeen":1,"chatArrivals":0,"authRejected":0,
+            "modelsEntered":1,"chatEntered":0,"lastChatStatus":null});
+        value
+    }
+
+    #[test]
+    fn exhausted_send_focus_before_dispatch_is_a_focus_change_not_a_response() {
+        let value = focus_interception();
+        let facts = read(&value, true).unwrap();
+        for purpose in [DomPurpose::Response, DomPurpose::Failure] {
+            assert_eq!(
+                submission_result(&facts, DomAction::Submit, purpose),
+                Err(Reason::FocusChanged)
+            );
+        }
+        // Retry uses a pointer action and its own pre-dispatch proofs.
+        assert_eq!(
+            submission_result(&facts, DomAction::Retry, DomPurpose::Response),
+            Err(Reason::ResponseMismatch)
+        );
+
+        // Any doubt about dispatch, a partial bounded acquisition, another
+        // blocker or any provider/turn evidence keeps the strict classification.
+        for (key, replacement) in [
+            ("sendFocusAttempts", json!(2)),
+            ("sendBlocker", json!("menu")),
+            ("sendBlocker", json!("modal")),
+            ("errorCategory", json!("submit-action-failed")),
+            ("errorCategory", json!("submit-action-timeout")),
+            ("inputCleared", json!(true)),
+            ("userTurnObserved", json!(true)),
+            ("assistantTurnCount", json!(1)),
+            ("uniqueComposer", json!(false)),
+            ("inputReadback", json!(false)),
+            ("canSend", json!(false)),
+            ("errorObserved", json!(true)),
+            ("retryControl", json!(true)),
+        ] {
+            let mut changed = value.clone();
+            changed[key] = replacement;
+            let facts = read(&changed, true).unwrap();
+            assert_eq!(
+                submission_result(&facts, DomAction::Submit, DomPurpose::Response),
+                Err(Reason::ResponseMismatch),
+                "{key}"
+            );
+        }
+        for (key, count) in [
+            ("chatEntered", json!(1)),
+            ("chatArrivals", json!(1)),
+            ("lastChatStatus", json!(200)),
+        ] {
+            let mut changed = value.clone();
+            changed["providerBoundary"][key] = count;
+            let facts = read(&changed, true).unwrap();
+            assert_eq!(
+                submission_result(&facts, DomAction::Submit, DomPurpose::Response),
+                Err(Reason::ResponseMismatch),
+                "{key}"
+            );
+        }
+        let mut absent = value.clone();
+        for key in ["sendFocusAttempts", "providerBoundary"] {
+            absent.as_object_mut().unwrap().remove(key);
+            let facts = read(&absent, true).unwrap();
+            assert_eq!(
+                submission_result(&facts, DomAction::Submit, DomPurpose::Response),
+                Err(Reason::ResponseMismatch),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn send_focus_attempts_are_closed_bounded_keyboard_evidence() {
+        let value = focus_interception();
+        for attempts in [1, 2, 3] {
+            let mut changed = value.clone();
+            changed["sendFocusAttempts"] = json!(attempts);
+            assert!(read(&changed, true).is_ok());
+        }
+        for invalid in [json!(0), json!(4), json!(null), json!("3"), json!(-1)] {
+            let mut changed = value.clone();
+            changed["sendFocusAttempts"] = invalid;
+            assert!(read(&changed, true).is_err());
+        }
+        let mut pointer = value.clone();
+        pointer["sendMechanism"] = json!("pointer");
+        assert!(read(&pointer, true).is_err());
+        // The renderer feasibility driver never publishes qualification keys.
+        let mut basic = base_facts();
+        basic["sendFocusAttempts"] = json!(1);
+        assert!(read(&basic, false).is_err());
     }
 
     #[test]

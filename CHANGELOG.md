@@ -18,6 +18,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Seal owner-unreadable files that a Desktop app leaves in its managed profile
   by file identity and change time, so qualification cleanup no longer fails
   while any later change still preserves the profile.
+- Re-acquire Hermes Desktop Send focus a bounded number of times before the
+  qualification driver presses Enter, and report a Send that never holds focus
+  before any provider request as a focus change rather than a response mismatch.
 
 ## [0.1.40] - 2026-12-19
 

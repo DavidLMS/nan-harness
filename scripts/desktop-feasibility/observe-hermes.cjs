@@ -131,6 +131,9 @@ function saveFacts() {
 saveFacts();
 const { ownedEndpoint, descendant, parentPid, windowsProof } = require('./endpoint-ownership.cjs').proof(owner, port);
 function delay(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+// Bounded pre-dispatch focus acquisitions for the keyboard Send control.
+const SEND_FOCUS_ATTEMPTS = 3;
+const SEND_FOCUS_SETTLE_MS = 100;
 async function driveDom() {
   Object.assign(facts, { mechanism: 'hermes-playwright-dom', targetVerified: false,
     responseVerified: false, inputSubmitted: false, inputCleared: false, userTurnObserved: false,
@@ -334,7 +337,10 @@ async function driveDom() {
     return null;
   }, retryAction, { timeout: Math.max(1, Math.min(1000, deadline - Date.now())) });
   facts.sendBlocker = await readiness();
-  if (facts.sendBlocker !== null && !(retryAction && facts.sendBlocker === 'modal')) {
+  // A keyboard Send that cannot hold focus yet is re-proved by the bounded
+  // focus acquisition below; every other blocker refuses before any input.
+  if (facts.sendBlocker !== null && !(retryAction && facts.sendBlocker === 'modal')
+      && !(!retryAction && facts.sendBlocker === 'focus')) {
     facts.errorCategory = 'submit-action-intercepted'; saveFacts(); return;
   }
   await send.scrollIntoViewIfNeeded({ timeout: Math.max(1, deadline - Date.now()) });
@@ -580,10 +586,27 @@ async function driveDom() {
       facts.sendBlocker = 'other'; facts.errorCategory = 'submit-action-intercepted'; saveFacts(); return;
     }
   } else {
-    await send.focus({ timeout: Math.max(1, deadline - Date.now()) });
-    facts.sendBlocker = await readiness();
-    if (facts.sendBlocker === null && !await send.evaluate(button => document.activeElement === button)) facts.sendBlocker = 'focus';
-    if (facts.sendBlocker !== null || !ownedEndpoint()) {
+    // Focus can leave Send after the prompt is typed (seen on a hosted Windows
+    // first turn). Focusing a button dispatches nothing, so
+    // re-acquire it a bounded number of times, re-proving the same unsent
+    // prompt and the unique enabled Send before each attempt; Enter is pressed
+    // only after a final proof that Send holds focus.
+    for (let attempt = 1; ; attempt++) {
+      if (qualify) facts.sendFocusAttempts = attempt;
+      await send.focus({ timeout: Math.max(1, deadline - Date.now()) });
+      facts.sendBlocker = await readiness();
+      if (facts.sendBlocker === null && !await send.evaluate(button => document.activeElement === button)) facts.sendBlocker = 'focus';
+      if (facts.sendBlocker !== 'focus' || attempt >= SEND_FOCUS_ATTEMPTS || !ownedEndpoint()) break;
+      await delay(Math.min(SEND_FOCUS_SETTLE_MS, Math.max(0, deadline - Date.now())));
+      if (Date.now() >= deadline || !ownedEndpoint()) break;
+      facts.uniqueSendControl = await send.count() === 1;
+      facts.canSend = facts.uniqueSendControl && await send.isEnabled();
+      if (!facts.canSend) { facts.errorCategory = 'send-unavailable'; saveFacts(); return; }
+      facts.inputReadback = await candidates.evaluate((e, prompt) => (e.value ?? e.textContent) === prompt, request.prompt);
+      if (!facts.inputReadback) { facts.errorCategory = 'input-mismatch'; saveFacts(); return; }
+    }
+    if (!ownedEndpoint()) { facts.errorCategory = 'endpoint-unowned'; saveFacts(); return; }
+    if (facts.sendBlocker !== null) {
       facts.errorCategory = 'submit-action-intercepted'; saveFacts(); return;
     }
     facts.inputReadback = await candidates.evaluate((e, prompt) => (e.value ?? e.textContent) === prompt, request.prompt);
@@ -653,7 +676,9 @@ async function driveDom() {
   } catch (error) {
     try { facts.sendBlocker = await readiness(); } catch { facts.sendBlocker = 'unmeasured'; }
     const detail = String(error?.message ?? '');
-    facts.errorCategory = /intercepts pointer events|subtree intercepts/i.test(detail) ? 'submit-action-intercepted'
+    // A keyboard press is never pointer-intercepted; keeping this category to
+    // pointer Retry means a keyboard interception always precedes dispatch.
+    facts.errorCategory = retryAction && /intercepts pointer events|subtree intercepts/i.test(detail) ? 'submit-action-intercepted'
       : /detached|not attached/i.test(detail) ? 'submit-action-detached'
       : /timeout/i.test(detail) ? 'submit-action-timeout' : 'submit-action-failed';
     saveFacts(); return;
