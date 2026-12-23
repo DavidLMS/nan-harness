@@ -3180,7 +3180,7 @@ def semantic_observations(directory, app, platform=None):
             flags = set('endpointOwned targetVerified attached bindingVerified auxiliaryInert codingComposerReady uniqueComposer inputReadback inputSubmitted userTurnObserved responseVerified errorObserved retryControl retryAttempted retryCompleted providerResponseVerified'.split())
             fields = flags | set('schemaVersion mechanism diagnosticsOnly assistantTurnCount providerGenerationCount errorCategory'.split())
             errors = {None, 'ownership-lost', 'composer-unavailable', 'stale-turn', 'input-mismatch', 'action-uncertain', 'retry-unavailable', 'response-timeout', 'query-failed', 'invalid-request'}
-            optional = {'preAttachFailure', 'attachmentFailure', 'composerAdmissionFailure', 'composerReadinessObservation',
+            optional = {'preAttachFailure', 'attachmentFailure', 'attachmentPageCounts', 'composerAdmissionFailure', 'composerReadinessObservation',
                         'retryClickPhase', 'retryClickRefusal', 'retryGuardSpotlight', 'retryViewportReveal'}
             if (app != 'chatgpt-desktop' or set(value) - optional != fields or value['diagnosticsOnly'] is not True
                     or any(type(value[key]) is not bool for key in flags)
@@ -3215,6 +3215,16 @@ def semantic_observations(directory, app, platform=None):
                     raise ValueError('unexpected Codex attachment failure')
                 enum(record, value, 'attachmentFailure', {'native-owner', 'cdp-connect', 'main-query',
                      'page-count', 'main-identity', 'identity', 'deadline', 'main-focus', 'initial-scope'})
+            if 'attachmentPageCounts' in value:
+                # Closed renderer page counts only; they never carry page URLs or identities.
+                counts = value['attachmentPageCounts']
+                if (value.get('attachmentFailure') != 'page-count' or type(counts) is not dict
+                        or set(counts) != {'expected', 'observed'}
+                        or type(counts['expected']) is not int or counts['expected'] not in {1, 2}
+                        or counts['observed'] is not None and (type(counts['observed']) is not int
+                            or not 0 <= counts['observed'] <= 32 or counts['observed'] == counts['expected'])):
+                    raise ValueError('invalid Codex attachment page counts')
+                record['attachmentPageCounts'] = dict(expected=counts['expected'], observed=counts['observed'])
             if 'preAttachFailure' in value:
                 if value['errorCategory'] != 'invalid-request' or value['attached']:
                     raise ValueError('unexpected Codex preattach failure')
