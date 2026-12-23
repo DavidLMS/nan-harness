@@ -15,6 +15,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Report a Codex Desktop renderer page-set change before the qualification
   driver attaches as a window change, so the weekly Desktop qualification
   retries a cleaned session instead of recording a response mismatch.
+- Re-acquire Hermes Desktop Send focus a bounded number of times before the
+  qualification driver presses Enter, and report a Send that never holds focus
+  before any provider request as a focus change rather than a response mismatch.
 
 ## [0.1.40] - 2026-12-19
 

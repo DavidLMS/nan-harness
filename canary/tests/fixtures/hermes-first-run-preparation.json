@@ -45,6 +45,7 @@
     "retryScopeFailure": null,
     "schemaVersion": 1,
     "sendBlocker": null,
+    "sendFocusAttempts": 1,
     "sendMechanism": "semantic-keyboard",
     "syntheticTextPresent": false,
     "targetVerified": true,

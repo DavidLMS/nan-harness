@@ -105,6 +105,21 @@ class QualificationRetryTests(unittest.TestCase):
                        [passed, {**interrupted, 'steps': ['launched']}, pending]):
             self.assertFalse(runner.retryable_qualification({**result, 'probes': probes}))
 
+    def test_hermes_windows_send_focus_refusal_retries_the_clean_session(self):
+        # Hosted Windows Hermes shape: Send never held focus before the first
+        # Enter, so the checker stops with focus-changed and nothing was sent.
+        interrupted = dict(status='blocked', reason='focus-changed', steps=[])
+        pending = dict(status='blocked', reason='not-run', steps=[])
+        passed = dict(status='passed', steps=['launched', 'input-submitted', 'response-verified',
+                                              'tool-verified', 'error-recovered'])
+        result = {**self.result(), 'app': 'hermes-desktop', 'platform': 'windows',
+                  'probes': [interrupted, pending, pending]}
+        self.assertTrue(runner.retryable_qualification(result))
+        # The previous response-mismatch report stays an actionable outcome.
+        for probes in ([dict(status='failed', reason='response-mismatch', steps=[]), passed, passed],
+                       [{**interrupted, 'steps': ['launched']}, pending, pending]):
+            self.assertFalse(runner.retryable_qualification({**result, 'probes': probes}))
+
     def test_focus_interruption_retries_only_a_clean_unstarted_tail(self):
         interrupted = dict(status='blocked', reason='focus-changed', steps=[])
         pending = dict(status='blocked', reason='not-run', steps=[])
@@ -6321,6 +6336,24 @@ class HermesRetryScopeObservationTests(unittest.TestCase):
             value = records[0] | dict(firstRunPreparation='absent')
             path.write_text(json.dumps(value))
             self.assertEqual(q.semantic_observations(root, 'hermes-desktop', 'macos')[0]['firstRunPreparation'], 'absent')
+
+    def test_send_focus_interception_receipt_is_closed_and_bounded(self):
+        value = json.loads((ROOT / 'canary/tests/fixtures/hermes-submit-focus-intercepted.json').read_text())
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'hermes.json'
+            path.write_text(json.dumps(value))
+            record = q.semantic_observations(root, 'hermes-desktop', 'windows')[0]
+            self.assertEqual(record['sendFocusAttempts'], 3)
+            self.assertEqual(record['sendBlocker'], 'focus')
+            self.assertEqual(record['errorCategory'], 'submit-action-intercepted')
+            self.assertFalse(record['inputSubmitted'])
+            for invalid in (0, 4, None, True, '3'):
+                path.write_text(json.dumps(value | dict(sendFocusAttempts=invalid)))
+                with self.assertRaises(ValueError):
+                    q.semantic_observations(root, 'hermes-desktop', 'windows')
+            path.write_text(json.dumps(value | dict(sendMechanism='pointer')))
+            with self.assertRaises(ValueError):
+                q.semantic_observations(root, 'hermes-desktop', 'windows')
 
     def test_retained_session_boundary_is_optional_and_strictly_closed(self):
         value = json.loads((ROOT / 'canary/tests/fixtures/hermes-retry-scope.json').read_text())['retryScopeObservation']
