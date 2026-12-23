@@ -416,6 +416,8 @@ fn tree_fingerprint_observed(
                 );
             }
             "directory".into()
+        } else if let Some(identity) = unreadable_owned_file_identity(&metadata) {
+            identity
         } else if metadata.is_file() {
             use sha2::{Digest as _, Sha256};
             let mut hasher = Sha256::new();
@@ -461,22 +463,98 @@ fn tree_fingerprint_observed(
     Ok(digest(&bytes))
 }
 
+/// Identify an owned, single-link regular file that its owner cannot read.
+///
+/// Chromium-based apps can leave such files in their managed profile. Adding
+/// read permission would mutate app state, so the seal records metadata
+/// instead: any later write, chmod, rename-over or relink changes the inode
+/// identity, size or kernel-maintained change time and cleanup preserves the
+/// tree. Foreign or shared files stay unfingerprintable and keep failing.
+#[cfg(unix)]
+fn unreadable_owned_file_identity(metadata: &fs::Metadata) -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
+    (metadata.is_file()
+        && metadata.mode() & 0o400 == 0
+        && metadata.uid() == nix::unistd::Uid::effective().as_raw()
+        && metadata.nlink() == 1)
+        .then(|| {
+            format!(
+                "unreadable:{}:{}:{:o}:{}:{}.{}:{}.{}",
+                metadata.dev(),
+                metadata.ino(),
+                metadata.mode(),
+                metadata.size(),
+                metadata.mtime(),
+                metadata.mtime_nsec(),
+                metadata.ctime(),
+                metadata.ctime_nsec()
+            )
+        })
+}
+
+#[cfg(not(unix))]
+fn unreadable_owned_file_identity(_metadata: &fs::Metadata) -> Option<String> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[cfg(unix)]
-    #[test]
-    fn unreadable_owned_file_reports_access_without_changing_permissions() {
+    fn set_mode(path: &Path, mode: u32) {
         use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn mode(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::symlink_metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_owned_file_is_sealed_by_identity_without_changing_permissions() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("private-name");
+        fs::write(&file, "private contents").unwrap();
+        set_mode(&file, 0o200);
+        let sealed = tree_fingerprint_observed(root.path()).unwrap();
+        assert_eq!(mode(&file), 0o200);
+        assert_eq!(tree_fingerprint_observed(root.path()).unwrap(), sealed);
+
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&file)
+            .unwrap()
+            .write_all(b" appended")
+            .unwrap();
+        let written = tree_fingerprint_observed(root.path()).unwrap();
+        assert_ne!(written, sealed);
+
+        set_mode(&file, 0o000);
+        assert_ne!(tree_fingerprint_observed(root.path()).unwrap(), written);
+        set_mode(&file, 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_shared_file_reports_access_without_changing_permissions() {
         if nix::unistd::Uid::effective().is_root() {
             return;
         }
         let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let shared = outside.path().join("private-target");
+        fs::write(&shared, "private contents").unwrap();
         let file = root.path().join("private-name");
-        fs::write(&file, "private contents").unwrap();
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o200)).unwrap();
-        let (_, context) = tree_fingerprint_observed(root.path()).unwrap_err();
+        fs::hard_link(&shared, &file).unwrap();
+        set_mode(&file, 0o200);
+        let (error, context) = tree_fingerprint_observed(root.path()).unwrap_err();
+        assert!(
+            matches!(error, JournalError::Io(ref source) if source.kind() == io::ErrorKind::PermissionDenied)
+        );
         let context = context.unwrap();
         assert_eq!(context.stage, FingerprintStage::FileOpen);
         assert_eq!(
@@ -484,16 +562,42 @@ mod tests {
             Some(FileAccessObservation {
                 owner_readable: false,
                 owner_matches: true,
-                multiple_links: false,
+                multiple_links: true,
             })
         );
         let receipt = serde_json::to_string(&context).unwrap();
         assert!(!receipt.contains("private"));
-        assert_eq!(
-            fs::metadata(&file).unwrap().permissions().mode() & 0o777,
-            0o200
-        );
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(mode(&file), 0o200);
+        set_mode(&file, 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cleanup_removes_unchanged_unreadable_profile_file_and_preserves_changes() {
+        let parent = tempfile::tempdir().unwrap();
+        let mut journal = Journal::create(parent.path()).unwrap();
+        // Cleanup runs in reverse reservation order and stops at a conflict.
+        let changed = journal.reserve("changed").unwrap();
+        let unchanged = journal.reserve("unchanged").unwrap();
+        for root in [&unchanged, &changed] {
+            let profile = root.join("workspace/profile");
+            fs::create_dir_all(&profile).unwrap();
+            fs::write(profile.join("state"), "app state").unwrap();
+            set_mode(&profile.join("state"), 0o200);
+        }
+        journal.seal("unchanged").unwrap();
+        journal.seal("changed").unwrap();
+        let state = changed.join("workspace/profile/state");
+        set_mode(&state, 0o600);
+        fs::write(&state, "user edit").unwrap();
+        set_mode(&state, 0o200);
+        assert!(matches!(
+            journal.cleanup(false),
+            Err(JournalError::Conflict)
+        ));
+        set_mode(&state, 0o600);
+        assert_eq!(fs::read_to_string(&state).unwrap(), "user edit");
+        assert!(!unchanged.exists());
     }
 
     #[test]

@@ -15,6 +15,9 @@ and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Report a Codex Desktop renderer page-set change before the qualification
   driver attaches as a window change, so the weekly Desktop qualification
   retries a cleaned session instead of recording a response mismatch.
+- Seal owner-unreadable files that a Desktop app leaves in its managed profile
+  by file identity and change time, so qualification cleanup no longer fails
+  while any later change still preserves the profile.
 
 ## [0.1.40] - 2026-12-19
 
